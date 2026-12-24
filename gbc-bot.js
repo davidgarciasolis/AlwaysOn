@@ -82,7 +82,9 @@
   const ENTITY = {
     CHEST: 0x07,
     OCTOROK: 0x09,
+    OCTOROK_ROCK: 0x0a,
     MOBLIN: 0x0b,
+    MOBLIN_SWORD: 0x14,
     KEESE: 0x19,
     STALFOS_AGG: 0x1a,
     ZOL: 0x1b,
@@ -109,6 +111,12 @@
     URCHIN: 0xc5,
     ZORA: 0xcb,
   };
+
+  const HOSTILE_SWORD_ENTITIES = new Set([
+    0x09, 0x0b, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x14,
+    0x19, 0x1a, 0x1b, 0x1c, 0x1e, 0x20, 0x29, 0x2a, 0x2b,
+    0x2c, 0x59, 0x81,
+  ]);
 
   const MAP = {
     TAIL_CAVE: 0x00,
@@ -384,6 +392,9 @@
     constructor(romBytes) {
       this.physics = extractPhysicsTables(romBytes);
       this.indoorPhysicsFallback = null;
+      this._astarDist = new Float32Array(80);
+      this._astarPrev = new Int8Array(80);
+      this._astarClosed = new Uint8Array(80);
       this.reset();
     }
 
@@ -531,11 +542,12 @@
       const startIdx = startTy * 10 + startTx;
       const goalIdx = goalTy * 10 + goalTx;
 
-      const dist = new Float32Array(80);
-      const prev = new Int8Array(80);
-      const closed = new Uint8Array(80);
+      const dist = this._astarDist;
+      const prev = this._astarPrev;
+      const closed = this._astarClosed;
       dist.fill(1e9);
       prev.fill(-1);
+      closed.fill(0);
       dist[startIdx] = 0;
 
       const open = [startIdx];
@@ -598,9 +610,11 @@
           if (o.avoidEntities !== false) {
             for (let e = 0; e < gs.entities.length; e += 1) {
               const ent = gs.entities[e];
-              if (ent.type === ENTITY.HEART || ent.type === ENTITY.RUPEE || ent.type === ENTITY.FAIRY ||
+              if (ent.type === 0x05 || ent.type === 0x06 || ent.type === 0x08 || ent.type === 0x0c ||
+                  ent.type === ENTITY.HEART || ent.type === ENTITY.RUPEE || ent.type === ENTITY.FAIRY ||
                   ent.type === ENTITY.SWORD_PICKUP || ent.type === ENTITY.TOADSTOOL ||
-                  ent.type === ENTITY.INSTRUMENT || ent.type === ENTITY.OWL_EVENT) {
+                  ent.type === ENTITY.INSTRUMENT || ent.type === ENTITY.OWL_EVENT ||
+                  ent.type === 0x35) {
                 continue;
               }
               if (o.ignoreEntityType && ent.type === o.ignoreEntityType) continue;
@@ -609,8 +623,21 @@
               if (ent.type === ENTITY.BUZZ_BLOB) {
                 if (etx === nx && ety === ny) stepCost += 12;
                 else if (Math.abs(etx - nx) + Math.abs(ety - ny) === 1) stepCost += 5;
-              } else if (ent.type === ENTITY.FIREBALL) {
+              } else if (ent.type === ENTITY.URCHIN) {
+                if (etx === nx && ety === ny) stepCost += 10;
+                else if (Math.abs(etx - nx) + Math.abs(ety - ny) === 1) stepCost += 4;
+              } else if (ent.type === ENTITY.GEL) {
                 if (etx === nx && ety === ny) stepCost += 8;
+                else if (Math.abs(etx - nx) + Math.abs(ety - ny) === 1) stepCost += 3;
+              } else if (ent.type === ENTITY.FIREBALL || ent.type === ENTITY.OCTOROK_ROCK) {
+                if (etx === nx && ety === ny) stepCost += 8;
+              } else if (ent.type === ENTITY.MOBLIN || ent.type === ENTITY.MOBLIN_SWORD ||
+                         ent.type === ENTITY.ZOL || ent.type === ENTITY.KEESE) {
+                if (etx === nx && ety === ny) stepCost += 8;
+                else if (Math.abs(etx - nx) + Math.abs(ety - ny) === 1) stepCost += 2;
+              } else if (ent.type === ENTITY.OCTOROK) {
+                if (etx === nx && ety === ny) stepCost += 6;
+                else if (Math.abs(etx - nx) + Math.abs(ety - ny) === 1) stepCost += 2;
               } else if (etx === nx && ety === ny) {
                 stepCost += 3.5;
               }
@@ -737,25 +764,39 @@
       if (path.length === 1 && Math.abs(gs.linkX - nx) <= 3 && Math.abs(gs.linkY - ny) <= 3) {
         return buttons;
       }
+
+      // Grab nearby dropped hearts on the overworld when injured (never indoors: 0x2D can be torches)
+      if (gs.isIndoor === 0 && gs.health <= 16 && !o.noSlash) {
+        for (let e = 0; e < gs.entities.length; e += 1) {
+          const ent = gs.entities[e];
+          if (ent.type === ENTITY.HEART && Math.hypot(ent.x - gs.linkX, ent.y - gs.linkY) <= 28) {
+            const htx = Math.max(0, Math.min(9, Math.floor(ent.x / 16)));
+            const hty = Math.max(0, Math.min(7, Math.floor(Math.max(0, ent.y - 8) / 16)));
+            if (this._getTilePhysics(gs, gs.tiles[hty * 10 + htx]) === 0x00) {
+              this._steerTowardPixel(gs, ent.x, ent.y, buttons);
+              return buttons;
+            }
+          }
+        }
+      }
+
       this._steerTowardPixel(gs, nx, ny, buttons);
 
-      // Self-defense sword slash against nearby hostile enemies while moving
+      // Directional self-defense sword slash against nearby hostile enemies
       if (swordBtn && gs.swordLevel >= 1 && !o.noSlash) {
         for (let e = 0; e < gs.entities.length; e += 1) {
           const ent = gs.entities[e];
-          if (ent.type === ENTITY.HEART || ent.type === ENTITY.RUPEE || ent.type === ENTITY.FAIRY ||
-              ent.type === ENTITY.SWORD_PICKUP || ent.type === ENTITY.TOADSTOOL ||
-              ent.type === ENTITY.INSTRUMENT || ent.type === ENTITY.OWL_EVENT ||
-              ent.type === ENTITY.TARIN || ent.type === ENTITY.WITCH ||
-              ent.type === ENTITY.URCHIN || ent.type === ENTITY.BUZZ_BLOB ||
-              ent.type === ENTITY.ZORA || ent.type === ENTITY.FIREBALL ||
-              ent.type === 0x3e || ent.type === 0x6c ||
-              ent.type === 0x6d || ent.type === 0x6e || ent.type === 0x6f || ent.type === 0x75) {
-            continue;
-          }
-          if (Math.hypot(ent.x - gs.linkX, ent.y - gs.linkY) <= 24) {
-            const slash = this._pulse(swordBtn, 3, 12);
-            if (slash) buttons.push(slash);
+          if (!HOSTILE_SWORD_ENTITIES.has(ent.type)) continue;
+          if (Math.hypot(ent.x - gs.linkX, ent.y - gs.linkY) <= 26) {
+            const slash = this._pulse(swordBtn, 3, 10);
+            if (slash) {
+              const edx = ent.x - gs.linkX;
+              const edy = ent.y - gs.linkY;
+              return [
+                Math.abs(edx) >= Math.abs(edy) ? (edx > 0 ? 'right' : 'left') : (edy > 0 ? 'down' : 'up'),
+                slash,
+              ];
+            }
             break;
           }
         }
@@ -803,6 +844,25 @@
 
       if (!bestTile) {
         return [btn];
+      }
+      // Align dead-center through indoor south double archways (0xC1 + 0xC2) to avoid snagging door jambs
+      if (gs.isIndoor === 1 && dir === 'south') {
+        const tid = gs.tiles[7 * 10 + bestTile.tx];
+        const leftTx =
+          tid === 0xc1 && bestTile.tx < 9 && gs.tiles[7 * 10 + bestTile.tx + 1] === 0xc2
+            ? bestTile.tx
+            : tid === 0xc2 && bestTile.tx > 0 && gs.tiles[7 * 10 + bestTile.tx - 1] === 0xc1
+              ? bestTile.tx - 1
+              : -1;
+        if (leftTx !== -1 && gs.linkTy >= 6) {
+          const doorCenterX = (leftTx + 1) * 16;
+          if (Math.abs(gs.linkX - doorCenterX) <= 3) {
+            return ['down'];
+          }
+          if (Math.abs(gs.linkX - doorCenterX) <= 14) {
+            return [gs.linkX < doorCenterX ? 'right' : 'left'];
+          }
+        }
       }
       const distX = Math.abs(gs.linkX - (bestTile.tx * 16 + 8));
       const distY = Math.abs(gs.linkY - (bestTile.ty * 16 + 16));
@@ -908,15 +968,43 @@
       }
 
       const step = steps[this.activeRouteIdx];
-      const tx = step.tx * 16 + 8;
-      const ty = step.ty * 16 + 16;
+      let goalTx = step.tx;
+      let goalTy = step.ty;
+      const allowBush = gs.swordLevel >= 1;
+      const isHostile = (e) =>
+        HOSTILE_SWORD_ENTITIES.has(e.type) || e.type === ENTITY.BUZZ_BLOB || e.type === ENTITY.URCHIN;
+      const exitBlocked = gs.entities.some(
+        (e) => isHostile(e) && Math.hypot(e.x - (goalTx * 16 + 8), e.y - (goalTy * 16 + 16)) < 24
+      );
+      if (exitBlocked) {
+        const offsets = [1, -1, 2, -2];
+        const verticalEdge = step.dir === 'north' || step.dir === 'south';
+        for (let i = 0; i < offsets.length; i += 1) {
+          const candTx = verticalEdge ? step.tx + offsets[i] : step.tx;
+          const candTy = verticalEdge ? step.ty : step.ty + offsets[i];
+          if (candTx < 0 || candTx > 9 || candTy < 0 || candTy > 7) continue;
+          const tileId = gs.tiles[candTy * 10 + candTx];
+          const phys = this._getTilePhysics(gs, tileId);
+          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false)) continue;
+          const clear = !gs.entities.some(
+            (e) => isHostile(e) && Math.hypot(e.x - (candTx * 16 + 8), e.y - (candTy * 16 + 16)) < 22
+          );
+          if (clear && this._findPath(gs, candTx, candTy, { allowBush })) {
+            goalTx = candTx;
+            goalTy = candTy;
+            break;
+          }
+        }
+      }
+      const tx = goalTx * 16 + 8;
+      const ty = goalTy * 16 + 16;
       const distX = Math.abs(gs.linkX - tx);
       const distY = Math.abs(gs.linkY - ty);
       if (distX <= 6 && distY <= 6) {
         return [DIR_TO_BTN[step.dir]];
       }
-      const nav = this._navigateToTile(gs, step.tx, step.ty, {
-        allowBush: gs.swordLevel >= 1,
+      const nav = this._navigateToTile(gs, goalTx, goalTy, {
+        allowBush,
       });
       if (!nav.length) return [DIR_TO_BTN[step.dir]];
       return nav;
@@ -988,7 +1076,7 @@
         return out;
       }
 
-      if (buttons.length > 0 && gs.dialogState === 0 && gs.linkBlocked === 0 && gs.roomTransition === 0 && gs.gameplayType === GAMEPLAY.WORLD) {
+      if (buttons.length > 0 && gs.dialogState === 0 && gs.linkBlocked < 2 && gs.roomTransition === 0 && gs.gameplayType === GAMEPLAY.WORLD) {
         const moved = Math.abs(gs.linkX - this.lastX) + Math.abs(gs.linkY - this.lastY);
         if (moved >= 2) {
           this.lastX = gs.linkX;
@@ -1014,7 +1102,11 @@
               : safeChoices[Math.floor(this.frame / 45) % safeChoices.length];
             this.unstuckSlash =
               gs.swordLevel >= 1 &&
-              !gs.entities.some((e) => e.type === ENTITY.BUZZ_BLOB && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) < 40);
+              !gs.entities.some(
+                (e) =>
+                  (e.type === ENTITY.BUZZ_BLOB || e.type === ENTITY.URCHIN) &&
+                  Math.hypot(e.x - gs.linkX, e.y - gs.linkY) < 40
+              );
           }
         }
       } else {
@@ -1103,20 +1195,20 @@
       // Entered live overworld/indoor world
       this._recordMilestone('M0_WAKE', 'Despertar en casa de Tarin', gs);
 
-      // Auto-advance text boxes & dialog choices
+      // Auto-advance text boxes & dialog choices rapidly
       if (gs.dialogState !== 0 || gs.dialogWaiting !== 0) {
         this.lastDialogFrame = this.frame;
-        if (this.frame % 10 < 4) return ['a'];
-        return [];
+        return this.frame % 2 === 0 ? ['a', 'b'] : ['b'];
       }
 
-      // If Link is in a locked cutscene, wait briefly — EXCEPT Link lying in bed at M1 wake-up (press right/down!)
-      if (gs.linkBlocked !== 0 && gs.roomTransition === 0) {
+      // True cutscene lock (linkBlocked >= 2): wake up from bed in M1, otherwise wait quietly.
+      // Note: linkBlocked === 1 is a normal sword swing/action — NEVER spam 'a' or stall movement!
+      if (gs.linkBlocked >= 2 && gs.roomTransition === 0) {
         if (gs.isIndoor === 1 && gs.mapId === MAP.HOUSE && gs.mapRoom === 0xa3 && gs.shieldLevel === 0 &&
             gs.linkX <= 62 && gs.linkY <= 60) {
           return this.frame % 16 < 8 ? ['right'] : ['down'];
         }
-        return this.frame % 16 < 3 ? ['a'] : [];
+        return [];
       }
 
       // M1: Get Shield from Tarin inside House (IndoorsB 0xA3), then exit South
@@ -1145,7 +1237,6 @@
           const eqShield = this._ensureEquipped(gs, ITEM.SHIELD, 'b');
           if (!eqShield.done) return eqShield.buttons;
           const sword = this._findEntity(gs, ENTITY.SWORD_PICKUP);
-          const urchin = this._findEntity(gs, ENTITY.URCHIN);
           if (sword) {
             const buttons = this._navigateToTile(
               gs,
@@ -1153,8 +1244,15 @@
               Math.floor((sword.y - 8) / 16),
               { avoidEntities: false }
             );
-            // Hold Shield while near Sea Urchins to safely push them aside!
-            if (urchin && Math.hypot(urchin.x - gs.linkX, urchin.y - gs.linkY) < 44) {
+            // Hold Shield while near Sea Urchins / Octoroks / rocks to safely push/block them!
+            if (
+              eqShield.button &&
+              gs.entities.some(
+                (e) =>
+                  (e.type === ENTITY.URCHIN || e.type === ENTITY.OCTOROK || e.type === ENTITY.OCTOROK_ROCK) &&
+                  Math.hypot(e.x - gs.linkX, e.y - gs.linkY) < 56
+              )
+            ) {
               buttons.push(eqShield.button);
             }
             return buttons;
@@ -1167,10 +1265,12 @@
         if (!eqShield.done) return eqShield.buttons;
         const step = this._followStepRoute(gs, 'M2_SWORD', ROUTE_M2_SWORD);
         const btns = step || this._exitRoom(gs, gs.mapRoom < 0xf0 ? 'south' : 'west');
-        const nearUrchin = gs.entities.some(
-          (e) => e.type === ENTITY.URCHIN && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) < 42
+        const nearThreat = gs.entities.some(
+          (e) =>
+            (e.type === ENTITY.URCHIN || e.type === ENTITY.OCTOROK || e.type === ENTITY.OCTOROK_ROCK) &&
+            Math.hypot(e.x - gs.linkX, e.y - gs.linkY) < 56
         );
-        if (nearUrchin && eqShield.button) {
+        if (nearThreat && eqShield.button) {
           return this._handleStallRecovery(gs, [...btns, eqShield.button]);
         }
         return this._handleStallRecovery(gs, btns);
@@ -1234,7 +1334,15 @@
         if (gs.isIndoor === 1 && gs.mapId === 0x0a) {
           if (gs.mapRoom === 0xbd) return this._handleStallRecovery(gs, this._exitRoom(gs, 'north', 4));
           if (gs.mapRoom === 0xac) return this._handleStallRecovery(gs, this._exitRoom(gs, 'west', 2));
-          if (gs.mapRoom === 0xab) return this._handleStallRecovery(gs, this._exitRoom(gs, 'south', 4));
+          if (gs.mapRoom === 0xab) {
+            if (gs.tiles[4 * 10 + 8] === 0xa7) {
+              return this._pushBlockFrom(gs, 8, 3, 'down');
+            }
+            if (gs.tiles[5 * 10 + 7] === 0xa7) {
+              return this._pushBlockFrom(gs, 7, 4, 'down');
+            }
+            return this._handleStallRecovery(gs, this._exitRoom(gs, 'south', 4));
+          }
         }
         if (gs.isIndoor === 0 && gs.mapRoom === 0x62) {
           const door = this._findDoorTile(gs, false);
@@ -1246,7 +1354,18 @@
         const m3Step = this.m3FromMabe
           ? this._followStepRoute(gs, 'M3_FROM_MABE', ROUTE_M3_FROM_MABE)
           : this._followStepRoute(gs, 'M3_FOREST_CAVE', ROUTE_M3_FOREST_CAVE);
-        if (m3Step) return this._handleStallRecovery(gs, m3Step);
+        if (m3Step) {
+          if (gs.isIndoor === 0 && (gs.mapRoom === 0xf2 || gs.mapRoom === 0xe2 || gs.mapRoom === 0xe1)) {
+            const shBtn = this._itemButton(gs, ITEM.SHIELD);
+            const nearUrchin = gs.entities.some(
+              (e) => e.type === ENTITY.URCHIN && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) < 44
+            );
+            if (shBtn && nearUrchin) {
+              return this._handleStallRecovery(gs, [...m3Step, shBtn]);
+            }
+          }
+          return this._handleStallRecovery(gs, m3Step);
+        }
         if (gs.isIndoor === 0) {
           if (gs.mapRoom === 0x65 && gs.linkTx >= 7) {
             return this._handleStallRecovery(gs, this._exitRoom(gs, 'south'));
@@ -1346,14 +1465,24 @@
         this._recordMilestone('M5_RACCOON', 'Mapache transformado', gs);
         this._setStage('M5_RACCOON_TAIL_KEY', 'LLAVE DE LA COLA');
         if (gs.isIndoor === 0 && gs.mapRoom === 0x41) {
-          const chest = this._findChestTile(gs) || { tx: 4, ty: 2 };
+          const chest = this._findChestTile(gs) || { tx: 4, ty: 3 };
+          const belowTile = gs.tiles[(chest.ty + 1) * 10 + chest.tx];
+          const bushBlocking = isCuttableBush(belowTile, gs.isIndoor);
           const targetX = chest.tx * 16 + 8;
-          const targetY = (chest.ty + 1) * 16 + 16;
-          if (Math.hypot(gs.linkX - targetX, gs.linkY - targetY) <= 10) {
-            const p = this._pulse('a', 4, 10);
-            return p ? ['up', p] : ['up'];
+          const targetY = (chest.ty + 1) * 16 + 10;
+          if (!bushBlocking && Math.abs(gs.linkX - targetX) <= 5) {
+            if (gs.linkY <= targetY + 1) {
+              const p = this._pulse('a', 3, 18);
+              return p ? ['up', p] : ['up'];
+            }
+            if (gs.linkY <= targetY + 16) {
+              return ['up'];
+            }
           }
-          return this._handleStallRecovery(gs, this._navigateToTile(gs, chest.tx, chest.ty + 1, { avoidEntities: false }));
+          return this._handleStallRecovery(
+            gs,
+            this._navigateToTile(gs, chest.tx, chest.ty + 1, { allowBush: true, avoidEntities: false })
+          );
         }
         if (gs.isIndoor === 0 && gs.mapRoom !== 0x41 && gs.mapRoom !== 0x51) {
           if (gs.mapRoom === 0x65 && gs.linkTx >= 7) {
