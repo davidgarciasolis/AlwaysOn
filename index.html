@@ -13,6 +13,7 @@
     />
     <link rel="stylesheet" href="styles.css" />
     <script src="island-data.js" defer></script>
+    <script src="island-sprites.js" defer></script>
     <script src="island.js" defer></script>
     <script src="app.js" defer></script>
   </head>
@@ -60,7 +61,7 @@
             class="hud-btn hud-btn-sm"
             type="button"
             aria-pressed="false"
-            title="Abrir mapa completo 8×8 de la isla (M)"
+            title="Abrir mapa completo 16×16 de la isla (M)"
           >
             MAPA
           </button>
@@ -151,12 +152,12 @@
       <div class="map-card">
         <div class="map-head">
           <div>
-            <div id="mapTitle" class="map-title">ISLA DE KOHOLINT · 8×8 (64 PANTALLAS)</div>
+            <div id="mapTitle" class="map-title">ISLA DE KOHOLINT · 16×16 (256 PANTALLAS)</div>
             <div id="mapRegion" class="map-region">UBICACIÓN: ALDEA MABE</div>
           </div>
           <button id="mapCloseBtn" class="hud-btn hud-btn-sm" type="button">CERRAR [M]</button>
         </div>
-        <div id="mapGrid" class="map-grid" role="grid" aria-label="Mapa interactivo 8 por 8"></div>
+        <div id="mapGrid" class="map-grid" role="grid" aria-label="Mapa interactivo 16 por 16"></div>
         <div class="map-legend">
           <span><i class="lg-dot lg-here"></i> POSICIÓN</span>
           <span><i class="lg-dot lg-dun"></i> 1–8 MAZMORRAS</span>

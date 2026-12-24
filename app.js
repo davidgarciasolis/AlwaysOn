@@ -1676,7 +1676,7 @@
             btn.style.color = '#fff8cf';
             btn.style.textShadow = '0 1px 2px #000';
           }
-        } else if (key === '1,4') {
+        } else if (key === '2,9') {
           btn.textContent = '★';
           btn.style.color = '#fff8cf';
           btn.style.textShadow = '0 1px 2px #000';
@@ -1703,7 +1703,9 @@
     const visited = new Set(ms.visitedRooms);
     const cleared = new Set(ms.clearedDungeons);
     if (dom.mapRegion) {
-      dom.mapRegion.textContent = `UBICACIÓN: ${ms.currentName} · ${ms.instruments.filter(Boolean).length}/8 INSTRUMENTOS`;
+      const total =
+        window.AlwaysOnIslandData.WORLD_COLS * window.AlwaysOnIslandData.WORLD_ROWS;
+      dom.mapRegion.textContent = `UBICACIÓN: ${ms.currentName} · ${ms.visitedRooms.length}/${total} PANTALLAS · ${ms.instruments.filter(Boolean).length}/8 INST.`;
     }
     const cells = dom.mapGrid.querySelectorAll('.map-cell');
     cells.forEach((cell) => {
