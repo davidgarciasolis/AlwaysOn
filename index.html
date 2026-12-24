@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#050811" />
+    <title>AlwaysOn · Mantén tu equipo despierto</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='45%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%2334d399'/%3E%3Cstop offset='65%25' stop-color='%2322d3ee'/%3E%3Cstop offset='100%25' stop-color='%23050811'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='%23050811'/%3E%3Ccircle cx='32' cy='32' r='22' fill='url(%23g)' opacity='0.28'/%3E%3Cpath d='M32 16v14' stroke='%2334d399' stroke-width='4.5' stroke-linecap='round'/%3E%3Cpath d='M21.5 22.5a14 14 0 1 0 21 0' fill='none' stroke='%2322d3ee' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body data-awake="false">
+    <canvas id="bgCanvas" aria-hidden="true"></canvas>
+
+    <!-- Visually hidden (never display:none) elements powering Video PiP and fallback keep-awake -->
+    <canvas id="pipCanvas" width="480" height="270" aria-hidden="true"></canvas>
+    <video id="pipVideo" muted playsinline autoplay aria-hidden="true"></video>
+
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-name">AlwaysOn</span>
+          <span class="topbar-sep" aria-hidden="true">·</span>
+          <time id="clockDisplay" class="clock" datetime="">--:--</time>
+        </div>
+
+        <div class="topbar-actions">
+          <button
+            id="zenBtn"
+            class="icon-btn"
+            type="button"
+            title="Modo Zen (H)"
+            aria-label="Activar modo Zen"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="2.8" />
+            </svg>
+            <span class="icon-btn-label">Zen</span>
+          </button>
+
+          <button
+            id="fullscreenBtn"
+            class="icon-btn"
+            type="button"
+            title="Pantalla completa (F)"
+            aria-label="Alternar pantalla completa"
+            aria-pressed="false"
+          >
+            <svg class="icon-expand" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+              <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+              <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+              <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+            </svg>
+            <svg class="icon-compress" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+              <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+              <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+              <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+            </svg>
+            <span class="icon-btn-label">Pantalla</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="panel" aria-label="Control para mantener el equipo despierto">
+        <div class="power-wrap">
+          <span class="halo halo-1" aria-hidden="true"></span>
+          <span class="halo halo-2" aria-hidden="true"></span>
+          <button
+            id="powerBtn"
+            class="power-btn"
+            type="button"
+            aria-pressed="false"
+            aria-label="Activar modo despierto"
+          >
+            <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2.5v9" />
+              <path d="M6.4 6.6a8 8 0 1 0 11.2 0" />
+            </svg>
+            <span id="powerLabel" class="power-label">PAUSADO</span>
+          </button>
+        </div>
+
+        <h1 id="statusTitle" class="status-title">Modo despierto en pausa</h1>
+
+        <div class="timer-block">
+          <div id="timerDisplay" class="timer-display" aria-live="off">00:00:00</div>
+          <p id="timerSub" class="timer-sub">Pulsa para activar</p>
+        </div>
+
+        <div id="engineBadge" class="engine-badge" role="status" aria-live="polite">
+          <span class="engine-dot" aria-hidden="true"></span>
+          <span id="engineText">En espera</span>
+        </div>
+
+        <p id="localHint" class="local-hint" hidden>
+          Tu navegador no expone Wake Lock aquí (habitual al abrir con <code>file://</code>).
+          El vídeo continuo y el PiP de vídeo funcionan directamente; servir en
+          <code>localhost</code> o <code>https://</code> desbloquea Wake Lock nativo y PiP interactivo.
+        </p>
+
+        <div class="pip-actions">
+          <button id="pipPrimaryBtn" class="btn btn-primary" type="button">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="14" rx="2.5" />
+              <rect x="11.5" y="10.5" width="7.5" height="5.5" rx="1.2" fill="currentColor" opacity="0.28" />
+              <rect x="11.5" y="10.5" width="7.5" height="5.5" rx="1.2" />
+            </svg>
+            <span id="pipPrimaryLabel">Modo pequeño (PiP)</span>
+          </button>
+
+          <button id="pipVideoBtn" class="btn btn-secondary" type="button" hidden>
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+              <polygon points="10,9.5 15.5,12 10,14.5" fill="currentColor" stroke="none" />
+            </svg>
+            <span id="pipVideoLabel">PiP vídeo</span>
+          </button>
+        </div>
+
+        <div class="controls-grid">
+          <section class="control-group" aria-labelledby="timerGroupLabel">
+            <span id="timerGroupLabel" class="group-label">Temporizador</span>
+            <div id="timerPresets" class="pill-row" role="group" aria-label="Duración del temporizador">
+              <button class="pill is-active" type="button" data-minutes="" aria-pressed="true" title="Sin límite">∞</button>
+              <button class="pill" type="button" data-minutes="15" aria-pressed="false">15m</button>
+              <button class="pill" type="button" data-minutes="30" aria-pressed="false">30m</button>
+              <button class="pill" type="button" data-minutes="60" aria-pressed="false">1h</button>
+              <button class="pill" type="button" data-minutes="120" aria-pressed="false">2h</button>
+              <button class="pill" type="button" data-minutes="240" aria-pressed="false">4h</button>
+            </div>
+          </section>
+
+          <section class="control-group" aria-labelledby="themeGroupLabel">
+            <span id="themeGroupLabel" class="group-label">Animación</span>
+            <div id="themeSelector" class="pill-row" role="group" aria-label="Animación de fondo">
+              <button class="pill is-active" type="button" data-theme="aurora" aria-pressed="true">Aurora</button>
+              <button class="pill" type="button" data-theme="orbit" aria-pressed="false">Órbita</button>
+              <button class="pill" type="button" data-theme="constellation" aria-pressed="false">Constelación</button>
+              <button class="pill" type="button" data-theme="minimal" aria-pressed="false">Minimal</button>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <footer class="shortcuts" aria-label="Atajos de teclado">
+        <span><kbd>Espacio</kbd> Activar/Pausar</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <span><kbd>P</kbd> PiP</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <span><kbd>T</kbd> Fondo</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <span><kbd>H</kbd> Modo Zen</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <span><kbd>F</kbd> Pantalla completa</span>
+      </footer>
+    </div>
+
+    <button id="zenPill" class="zen-pill" type="button" hidden aria-label="Mostrar controles">
+      <span class="zen-dot" aria-hidden="true"></span>
+      <span id="zenTimer" class="zen-timer">00:00:00</span>
+      <span class="zen-divider" aria-hidden="true"></span>
+      <span class="zen-label">Mostrar controles</span>
+    </button>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>
