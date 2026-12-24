@@ -1,0 +1,13 @@
+# Copyrighted ROMs, saves, and local video files (never commit to git)
+roms/
+*.gbc
+*.gb
+*.gba
+*.sav
+*.srm
+*.state
+*.mp4
+*.mkv
+*.webm
+_verify_*.png
+node_modules/

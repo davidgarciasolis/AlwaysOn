@@ -1,0 +1,13 @@
+Gambatte Libretro WASM Core
+============================
+
+Source package: romdev-core-gambatte@0.12.4
+  https://github.com/monteslu/romdev
+Upstream emulator: gambatte-libretro
+  https://github.com/libretro/gambatte-libretro
+
+License: GPL-2.0-only
+
+Files vendored in this directory:
+- gambatte_libretro.classic.js (Emscripten JS glue adapted from ESM to classic browser script)
+- gambatte_wasm_b64.js (Base64-encoded gambatte_libretro.wasm for offline/file:// compatibility)

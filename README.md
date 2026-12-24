@@ -1,44 +1,57 @@
-# AlwaysOn // Isla DX · Mapa Completo 16×16 (256 pantallas)
+# AlwaysOn // Link's Awakening DX
 
-Aplicación web estática, sin dependencias y 100 % offline para mantener tu equipo despierto **sin relojes ni distracciones en pantalla**, con un **speedrun completo en bucle** sobre un **mapa completo `16×16` (256 pantallas)** de estilo GBC *Link's Awakening DX* (arte pixel-art 100 % original), **mazmorras de 2 salas**, **mapa interactivo (`M`)**, 4 escenas relajantes y **Picture-in-Picture (PiP)**.
+Aplicación web estática para mantener tu equipo despierto **sin relojes ni distracciones en pantalla**, ahora con:
+
+- **Gameplay 100% (`1`, por defecto)**: reproducción continua sin cortes del TAS oficial 100% de *The Legend of Zelda: Link's Awakening DX* de principio a fin (todas las mazmorras + Mazmorra de Color + jefe final y créditos), con barra de progreso interactiva, selector entre **100% (51m)** y **Any% sin warp glitch (27m)**, velocidad `1×/1.5×/2×`, audio opcional, soporte para **MP4/WebM local** y **Picture-in-Picture**.
+- **GBC Real (`2`)**: emulador real de Game Boy Color (**Gambatte Libretro WASM**) ejecutando directamente tu archivo ROM `.gbc` en el navegador, con guardado SRAM automático (`localStorage`), save states rápidos (`IndexedDB`), audio opcional, fast-forward y soporte de arrastrar y soltar.
+- **Isla DX (`3`)**: tributo pixel-art 100 % original con mapa completo `16×16` (256 pantallas), mazmorras de 2 salas, speedrun autónomo en bucle y mapa interactivo (`M`).
+- **Otras 4 escenas relajantes**: `Lluvia` (`4`), `Ondas` (`5`), `Cristal` (`6`) y `Cielo` (`7`).
 
 ## Características
 
-- **Pantalla limpia sin relojes**: sin reloj central ni superior; solo aparece un chip discreto dentro de la barra inferior si activas un límite de apagado automático (`15m`–`4h`).
-- **Isla DX (`1`, por defecto) — Mapa completo `16×16` (256 pantallas) + gráficos GBC DX mejorados**:
-  - **256 pantallas interconectadas** siguiendo la geografía clásica de la isla (*Aldea Mabe*, *Playa Toronbo*, *Bosque Misterioso*, *Cabaña de la Bruja*, *Pantano Goponga*, *Castillo Kanalet*, *Pradera Ukuku*, *Aldea Animal*, *Desierto Yarna*, *Bahía Martha*, *Rápidos*, *Ruinas del Rostro*, *Cordillera Tal Tal*, *Volcán/Roca Tortuga*, *Cima del Huevo* y *Costa Sur*).
-  - **Auto-tiling y sprites de matriz pixel-art** ([island-sprites.js](file:///home/noname/AlwaysOn/island-sprites.js)): héroe en 4 direcciones × 2 frames + pose de ítem, aldeana inspirada en Marin, cuco animado, 4 enemigos animados, 9 jefes detallados, **Huevo esculpido**, **Pez Viento alado (`64×36`)**, bosques continuos, bordes de camino redondeados, orillas de agua, acantilados con sombra proyectada, sombras e iluminación de antorchas en mazmorras y nubes suaves en el overworld.
-  - **Mazmorras de 2 salas (`D1`–`D8`) + `D9` final**: antesala con enemigos y puerta norte al jefe → combate contra los 9 jefes → Instrumento → regreso al mapa.
-  - **Speedrun Any% autónomo en bucle**: *Playa Espada* → *Bosque Cofre (Llave)* → `D1`–`D8` (pasando por *Castillo Kanalet*, *Aldea Animal* y *Desierto Yarna*) → *Balada del Huevo* → `D9 Pesadilla` → *Final del Pez Viento* → nueva run.
-  - **Mapa interactivo `16×16` (`MAPA` / tecla `M`)**: las 256 casillas coloreadas por bioma, contador de pantallas visitadas (`XX/256`), mazmorras `1`–`8`, Cima del Huevo, posición parpadeante y clic para teletransportarte a cualquier pantalla.
-  - **Control manual opcional**: `↑↓←→` / `WASD` (mover), `Z`/`X`/`Enter` (espada) y `Shift` (saltar). Tras 6 s sin pulsar teclas retoma el speedrun automáticamente.
-- **Otras 4 escenas relajantes**: `Lluvia` (`2`), `Ondas` (`3`), `Cristal` (`4`) y `Cielo` (`5`).
-- **Keep-Awake multicapa + HUD auto-ocultable + PiP limpio**: Screen Wake Lock API, Wake Lock en Document PiP, stream de vídeo silencioso continuo, **Document PiP** y **PiP de vídeo**.
+- **Pantalla limpia sin relojes**: sin reloj central ni superior; solo aparece un chip discreto en la barra inferior si activas un límite de apagado automático (`15m`–`4h`).
+- **ROM guardada localmente (no se sube a GitHub)**: tu copia `.gbc` se guarda en `roms/` y está excluida mediante `.gitignore` (`roms/`, `*.gbc`, `*.gb`, `*.sav`, `*.srm`, `*.state`, `*.mp4`, `*.mkv`, `*.webm`).
+- **Keep-Awake multicapa + HUD auto-ocultable + PiP limpio**: Screen Wake Lock API, Wake Lock en Document PiP, stream de vídeo silencioso continuo, **Document PiP** (incrusta el vídeo TAS o el emulador GBC en vivo) y **PiP de vídeo** nativo.
+- **Persistencia local en `file://` y `localhost`**:
+  - Con `./start.sh` (`localhost`), `GBC Real` carga automáticamente la ROM desde `roms/`.
+  - Abriendo `index.html` directamente (`file://`), puedes pulsar **CARGAR .GBC** o arrastrar tu `.gbc`/`.gb` a la ventana: la ROM se guarda en `IndexedDB` para que arranque sola la próxima vez.
+  - También puedes arrastrar cualquier archivo `.mp4`/`.webm` sobre la ventana para reproducirlo dentro de **Gameplay 100%**.
 
 ## Cómo usar
 
-### Opción 1: Abrir directamente
-Haz doble clic en `index.html`. Parámetros opcionales: `?scene=island|rain|ripples|window|nightsky`, `?room=X,Y` (p. ej. `?room=9,5`), `?dungeon=D1..D9`, `?ending=1` y `?map=1`.
-
-### Opción 2: Servidor local (recomendado)
+### Opción 1: Servidor local con `./start.sh` (recomendado)
 ```bash
-python3 -m http.server 8000
+./start.sh
 ```
-Y abre `http://localhost:8000` en Chrome o Edge para desbloquear Wake Lock nativo y Document PiP interactivo.
+Abre `http://127.0.0.1:8080` en Chrome o Edge para activar:
+- Carga automática de tu ROM en `roms/` dentro de **GBC Real**.
+- **Screen Wake Lock** nativo y **Document PiP** interactivo.
+
+Puedes pasar un puerto personalizado con `./start.sh 8000`.
+
+### Opción 2: Abrir directamente
+Haz doble clic en `index.html`. Parámetros opcionales: `?scene=tas|gbc|island|rain|ripples|window|nightsky`, `?room=X,Y`, `?dungeon=D1..D9`, `?ending=1` y `?map=1`.
 
 ## Atajos de teclado
 
 | Tecla | Acción |
 | --- | --- |
 | `Espacio` | Activar / Pausar |
-| `↑↓←→` / `WASD` | Mover al héroe en *Isla DX* |
-| `Z` / `X` / `Enter` | Espadazo en *Isla DX* |
-| `Shift` | Saltar en *Isla DX* |
-| `M` | Abrir / Cerrar mapa completo `16×16` |
+| `↑↓←→` / `WASD` | Cruceta en *GBC Real* o mover héroe en *Isla DX* |
+| `Z` / `J` | Botón `A` en *GBC Real* / espada en *Isla DX* |
+| `X` / `K` | Botón `B` en *GBC Real* / espada en *Isla DX* |
+| `Enter` | `START` en *GBC Real* |
+| `Shift` | `SELECT` en *GBC Real* / saltar en *Isla DX* |
+| `M` | Abrir / Cerrar mapa completo `16×16` (*Isla DX*) |
 | `P` | Abrir / Cerrar Picture-in-Picture |
-| `1` – `5` | Cambiar escena (`Isla DX`, `Lluvia`, `Ondas`, `Cristal`, `Cielo`) |
+| `1` – `7` | Cambiar escena (`Gameplay 100%`, `GBC Real`, `Isla DX`, `Lluvia`, `Ondas`, `Cristal`, `Cielo`) |
 | `T` | Siguiente escena |
 | `F` | Alternar pantalla completa (o doble clic en el fondo) |
 | `Esc` | Cerrar mapa / mostrar controles |
 
-> **Nota:** *Isla DX* usa gráficos, diseños y código 100 % originales generados por procedimiento (no incluye ROM ni recursos de terceros).
+## Atribuciones y licencias
+
+- **Gameplay 100% / Any% sin warp glitch (TAS)**: Tool-Assisted Speedruns realizados por **TwistedTammer** y publicados en [TASVideos](https://tasvideos.org/) (`#4929M` *100%* y `#4017M` *Any% no warp glitch*), distribuidos bajo licencia **CC BY 2.0** a través de Archive.org. Se muestran etiquetados explícitamente como TAS (*Tool-Assisted Speedrun*).
+- **Emulador GBC Real**: núcleo **Gambatte Libretro** compilado a WebAssembly ([`libretro/gambatte-libretro`](https://github.com/libretro/gambatte-libretro), empaquetado por [`romdev-core-gambatte@0.12.4`](https://github.com/monteslu/romdev)), bajo licencia **GPL-2.0-only**. Ver [NOTICE.txt](file:///home/noname/AlwaysOn/vendor/NOTICE.txt).
+- **Isla DX**: arte pixel-art, diseños y código 100 % originales generados por procedimiento.
+- **Aviso de copyright**: este repositorio no incluye ni distribuye archivos ROM de Nintendo. Cada usuario debe aportar su propia copia en `roms/` (ignorada por Git).

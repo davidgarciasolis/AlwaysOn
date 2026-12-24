@@ -1,8 +1,10 @@
 (function () {
   'use strict';
 
-  const SCENES = ['island', 'rain', 'ripples', 'window', 'nightsky'];
+  const SCENES = ['tas', 'gbc', 'island', 'rain', 'ripples', 'window', 'nightsky'];
   const SCENE_LABELS = {
+    tas: '100% TAS',
+    gbc: 'GBC Real',
     island: 'Isla DX',
     rain: 'Lluvia',
     ripples: 'Ondas',
@@ -10,13 +12,30 @@
     nightsky: 'Cielo',
   };
   const SCENE_FULL_LABELS = {
+    tas: "Gameplay 100% · Link's Awakening DX",
+    gbc: "GBC Real · Link's Awakening DX (Rev 1)",
     island: "Isla DX · Link's Awakening",
     rain: 'Lluvia neón',
     ripples: 'Ondas en agua',
     window: 'Cristal con lluvia',
     nightsky: 'Cielo nocturno',
   };
-  const STORAGE_SCENE_KEY = 'alwayson.scene.v2';
+  const TAS_RUNS = {
+    '100p': {
+      id: '100p',
+      label: '100% 51M',
+      credit: 'TAS 100% · TWISTEDTAMMER · #4929M (CC BY 2.0)',
+      url: 'https://archive.org/download/zeldalinksawakening-tas-100p-twistedtammer/zeldalinksawakeningdx-tas-100p-twistedtammer.mp4',
+    },
+    anyp: {
+      id: 'anyp',
+      label: 'ANY% 27M',
+      credit: 'TAS ANY% · TWISTEDTAMMER · #4017M (CC BY 2.0)',
+      url: 'https://archive.org/download/lozladx-tas-twistedtammer/lozladx-tas-twistedtammer_512kb.mp4',
+    },
+  };
+  const TAS_SPEEDS = [1, 1.5, 2];
+  const STORAGE_SCENE_KEY = 'alwayson.scene.v3';
   const HUD_IDLE_MS = 2800;
 
   // ---------------------------------------------------------------------------
@@ -71,7 +90,7 @@
     if (saved && SCENES.includes(saved)) {
       return saved;
     }
-    return 'island';
+    return 'tas';
   }
 
   function loadIslandParams() {
@@ -107,7 +126,8 @@
       this.canvas = options.canvas;
       this.ctx = this.canvas.getContext('2d', { alpha: false });
       this.compact = Boolean(options.compact);
-      this.scene = SCENES.includes(options.scene) ? options.scene : 'island';
+      this.scene = SCENES.includes(options.scene) ? options.scene : 'tas';
+      this.gbc = options.gbc || null;
       this.isAwake = Boolean(options.isAwake);
       this.energy = this.isAwake ? 1.0 : 0.26;
       this.width = 1;
@@ -457,6 +477,19 @@
 
       ctx.globalCompositeOperation = 'source-over';
       switch (this.scene) {
+        case 'tas':
+          this.drawTasBackdrop(ctx, w, h);
+          break;
+        case 'gbc':
+          if (this.gbc) {
+            if (!this.compact) {
+              this.gbc.step(dt * motion, !this.isAwake);
+            }
+            this.gbc.renderTo(ctx, w, h, this.compact);
+          } else {
+            this.drawTasBackdrop(ctx, w, h);
+          }
+          break;
         case 'island':
           if (this.island) {
             this.island.update(dt * motion, this.isAwake);
@@ -1089,6 +1122,52 @@
       this.drawRidge(ctx, this.ridgePointsFront, w, h, '#03060c', 'rgba(0, 240, 255, 0.05)');
     }
 
+    drawTasBackdrop(ctx, w, h) {
+      const t = this.elapsed;
+      const e = this.energy;
+      const grad = ctx.createRadialGradient(
+        w * (0.5 + Math.sin(t * 0.14) * 0.06),
+        h * (0.48 + Math.cos(t * 0.11) * 0.04),
+        Math.min(w, h) * 0.08,
+        w * 0.5,
+        h * 0.5,
+        Math.max(w, h) * 0.78
+      );
+      grad.addColorStop(0, `rgba(0, 48, 68, ${(0.32 + 0.28 * e).toFixed(3)})`);
+      grad.addColorStop(0.46, '#050b16');
+      grad.addColorStop(1, '#020409');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle horizon glow ring behind the 10:9 game bezel
+      const halo = ctx.createRadialGradient(
+        w * 0.5,
+        h * 0.5,
+        Math.min(w, h) * 0.16,
+        w * 0.5,
+        h * 0.5,
+        Math.min(w, h) * 0.62
+      );
+      halo.addColorStop(0, `rgba(57, 255, 182, ${(0.04 + 0.05 * e).toFixed(3)})`);
+      halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, w, h);
+
+      if (this.compact) {
+        const mono = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(0, 240, 255, 0.85)';
+        ctx.font = `700 16px ${mono}`;
+        ctx.fillText("LINK'S AWAKENING DX", w * 0.5, h * 0.44);
+        ctx.fillStyle = 'rgba(57, 255, 182, 0.82)';
+        ctx.font = `600 11px ${mono}`;
+        ctx.fillText('TAS 100% SIN CORTES', w * 0.5, h * 0.56);
+        ctx.restore();
+      }
+    }
+
     drawRidge(ctx, points, w, h, fill, stroke) {
       if (!points || points.length < 2) return;
       ctx.beginPath();
@@ -1120,6 +1199,30 @@
   const dom = {
     body: document.body,
     bgCanvas: document.getElementById('bgCanvas'),
+    tasStage: document.getElementById('tasStage'),
+    tasFrame: document.getElementById('tasFrame'),
+    tasVideo: document.getElementById('tasVideo'),
+    tasOverlay: document.getElementById('tasOverlay'),
+    tasOverlayTitle: document.getElementById('tasOverlayTitle'),
+    tasOverlaySub: document.getElementById('tasOverlaySub'),
+    tasOverlayActions: document.getElementById('tasOverlayActions'),
+    tasFallbackLocalBtn: document.getElementById('tasFallbackLocalBtn'),
+    tasFallbackGbcBtn: document.getElementById('tasFallbackGbcBtn'),
+    tasCreditBadge: document.getElementById('tasCreditBadge'),
+    tasScrubber: document.getElementById('tasScrubber'),
+    tasScrubberFill: document.getElementById('tasScrubberFill'),
+    tasRunBtn: document.getElementById('tasRunBtn'),
+    tasSpeedBtn: document.getElementById('tasSpeedBtn'),
+    tasAudioBtn: document.getElementById('tasAudioBtn'),
+    tasLocalBtn: document.getElementById('tasLocalBtn'),
+    gbcLoadBtn: document.getElementById('gbcLoadBtn'),
+    gbcAudioBtn: document.getElementById('gbcAudioBtn'),
+    gbcSaveBtn: document.getElementById('gbcSaveBtn'),
+    gbcLoadStateBtn: document.getElementById('gbcLoadStateBtn'),
+    gbcResetBtn: document.getElementById('gbcResetBtn'),
+    romFileInput: document.getElementById('romFileInput'),
+    videoFileInput: document.getElementById('videoFileInput'),
+    dropOverlay: document.getElementById('dropOverlay'),
     pipCanvas: document.getElementById('pipCanvas'),
     pipVideo: document.getElementById('pipVideo'),
     hudTopbar: document.querySelector('.hud-topbar'),
@@ -1166,6 +1269,11 @@
   const hasVideoPip = hasStandardVideoPip || hasWebkitVideoPip;
   const hasWakeLockApi = 'wakeLock' in navigator && typeof navigator.wakeLock.request === 'function';
 
+  const gbcController =
+    window.AlwaysOnGBC && typeof window.AlwaysOnGBC.createController === 'function'
+      ? window.AlwaysOnGBC.createController()
+      : null;
+
   const state = {
     isAwake: false,
     scene: loadInitialScene(),
@@ -1173,6 +1281,7 @@
     remainingMs: 0,
     lastTickAt: Date.now(),
     isVideoPip: false,
+    activeVideoPipEl: null,
     isVideoPlaying: false,
     isTogglingPip: false,
     programmaticVideoChange: false,
@@ -1183,13 +1292,23 @@
       main: null,
       docPip: null,
     },
-    miniSession: null, // { win, kind: 'docPip' | 'popup', renderer, rafId, ui, removeListeners }
+    miniSession: null, // { win, kind: 'docPip' | 'popup', renderer, rafId, ui, tasSlot, removeListeners }
     streamInitialized: false,
     lastPipDrawMs: 0,
     lastUiSyncMs: 0,
     toastTimer: null,
     tickerWorker: null,
     tickerInterval: null,
+    tasRunId: '100p',
+    tasLoadedSrc: '',
+    tasLocalUrl: null,
+    tasLocalName: '',
+    tasFallbackTried: false,
+    tasSpeedIdx: 0,
+    tasMuted: true,
+    tasError: false,
+    tasLoading: false,
+    dragDepth: 0,
   };
 
   const islandInit = loadIslandParams();
@@ -1197,6 +1316,7 @@
     canvas: dom.bgCanvas,
     compact: false,
     scene: state.scene,
+    gbc: gbcController,
     isAwake: false,
     initialRoom: islandInit.initialRoom,
     initialDungeon: islandInit.initialDungeon,
@@ -1207,6 +1327,7 @@
     canvas: dom.pipCanvas,
     compact: true,
     scene: state.scene,
+    gbc: gbcController,
     isAwake: false,
   });
   pipRenderer.resize(480, 270, 1);
@@ -1459,6 +1580,180 @@
     return true;
   }
 
+  // ---------------------------------------------------------------------------
+  // Uncut TAS Video Controller (Archive.org #4929M 100% / #4017M Any% / Local MP4)
+  // ---------------------------------------------------------------------------
+  function getActiveTasRun() {
+    return TAS_RUNS[state.tasRunId] || TAS_RUNS['100p'];
+  }
+
+  function updateTasOverlay() {
+    if (!dom.tasOverlay) return;
+    if (state.scene !== 'tas') {
+      dom.tasOverlay.hidden = true;
+      return;
+    }
+    if (state.tasError) {
+      dom.tasOverlay.hidden = false;
+      dom.tasOverlayTitle.textContent = 'NO SE PUDO REPRODUCIR EL VÍDEO';
+      dom.tasOverlaySub.textContent =
+        'SIN CONEXIÓN O STREAM BLOQUEADO. CARGA UN MP4 LOCAL O USA EL EMULADOR GBC REAL CON TU ROM.';
+      dom.tasOverlayActions.hidden = false;
+    } else if (state.tasLoading && dom.tasVideo.readyState < 2) {
+      dom.tasOverlay.hidden = false;
+      dom.tasOverlayTitle.textContent = 'CARGANDO GAMEPLAY 100%...';
+      dom.tasOverlaySub.textContent = state.tasLocalUrl
+        ? `ARCHIVO LOCAL: ${state.tasLocalName}`
+        : `CONECTANDO CON TASVIDEOS #${state.tasRunId === '100p' ? '4929M' : '4017M'}`;
+      dom.tasOverlayActions.hidden = true;
+    } else {
+      dom.tasOverlay.hidden = true;
+    }
+  }
+
+  function syncTasPlayback() {
+    if (!dom.tasVideo) return;
+    if (state.scene !== 'tas') {
+      if (!dom.tasVideo.paused) {
+        dom.tasVideo.pause();
+      }
+      return;
+    }
+
+    const desiredSrc = state.tasLocalUrl || getActiveTasRun().url;
+    if (state.tasLoadedSrc !== desiredSrc) {
+      state.tasLoadedSrc = desiredSrc;
+      state.tasError = false;
+      state.tasLoading = true;
+      dom.tasVideo.src = desiredSrc;
+      dom.tasVideo.load();
+    }
+
+    dom.tasVideo.muted = state.tasMuted;
+    dom.tasVideo.playbackRate = TAS_SPEEDS[state.tasSpeedIdx] || 1;
+    updateTasOverlay();
+
+    if (state.isAwake && !state.tasError) {
+      const p = dom.tasVideo.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          // Autoplay blocked without gesture; user can press play/audio
+        });
+      }
+    } else if (!dom.tasVideo.paused) {
+      dom.tasVideo.pause();
+    }
+  }
+
+  function toggleTasRun() {
+    if (state.tasLocalUrl) {
+      URL.revokeObjectURL(state.tasLocalUrl);
+      state.tasLocalUrl = null;
+      state.tasLocalName = '';
+    }
+    state.tasRunId = state.tasRunId === '100p' ? 'anyp' : '100p';
+    state.tasFallbackTried = false;
+    state.tasError = false;
+    state.tasLoading = true;
+    syncTasPlayback();
+    syncUi();
+    showToast(`MODO: ${getActiveTasRun().label}`, 2000);
+  }
+
+  function cycleTasSpeed() {
+    state.tasSpeedIdx = (state.tasSpeedIdx + 1) % TAS_SPEEDS.length;
+    const rate = TAS_SPEEDS[state.tasSpeedIdx];
+    if (dom.tasVideo) dom.tasVideo.playbackRate = rate;
+    syncUi();
+    showToast(`VELOCIDAD TAS: ${rate}×`, 1400);
+  }
+
+  function toggleTasAudio() {
+    state.tasMuted = !state.tasMuted;
+    if (dom.tasVideo) {
+      dom.tasVideo.muted = state.tasMuted;
+      if (!state.tasMuted && state.isAwake && state.scene === 'tas') {
+        dom.tasVideo.play().catch(() => {});
+      }
+    }
+    syncUi();
+  }
+
+  function loadLocalVideoFile(file) {
+    if (!file) return;
+    if (state.tasLocalUrl) {
+      URL.revokeObjectURL(state.tasLocalUrl);
+    }
+    state.tasLocalUrl = URL.createObjectURL(file);
+    state.tasLocalName = file.name || 'gameplay.mp4';
+    state.tasError = false;
+    state.tasFallbackTried = true;
+    setScene('tas', true);
+    if (!state.isAwake) {
+      setAwake(true, { silent: true });
+    } else {
+      syncTasPlayback();
+    }
+    syncUi();
+    showToast(`VÍDEO LOCAL: ${state.tasLocalName}`, 2400);
+  }
+
+  function updateTasScrubber() {
+    if (!dom.tasScrubber || !dom.tasScrubberFill || !dom.tasVideo) return;
+    const dur = dom.tasVideo.duration;
+    if (state.scene === 'tas' && Number.isFinite(dur) && dur > 0) {
+      const pct = Math.max(0, Math.min(100, (dom.tasVideo.currentTime / dur) * 100));
+      dom.tasScrubberFill.style.width = `${pct.toFixed(2)}%`;
+      dom.tasScrubber.setAttribute('aria-valuenow', String(Math.round(pct)));
+    } else {
+      dom.tasScrubberFill.style.width = '0%';
+      dom.tasScrubber.setAttribute('aria-valuenow', '0');
+    }
+  }
+
+  async function handleRomFile(file) {
+    if (!file || !gbcController) return;
+    setScene('gbc', true);
+    showToast('CARGANDO CARTUCHO .GBC...', 2000);
+    const ok = await gbcController.loadRomFromFile(file);
+    if (ok) {
+      if (!state.isAwake) {
+        setAwake(true, { silent: true });
+      }
+      showToast(`ROM LISTA: ${file.name}`, 2400);
+    } else {
+      showToast(gbcController.errorMessage || 'NO SE PUDO CARGAR LA ROM', 3200);
+    }
+    syncUi();
+  }
+
+  function restoreTasVideoToStage() {
+    if (!dom.tasVideo || !dom.tasFrame) return;
+    if (dom.tasVideo.parentElement !== dom.tasFrame) {
+      dom.tasFrame.insertBefore(dom.tasVideo, dom.tasOverlay || null);
+      if (state.scene === 'tas' && state.isAwake && dom.tasVideo.paused) {
+        dom.tasVideo.play().catch(() => {});
+      }
+    }
+  }
+
+  function mountTasVideoIntoMini(session) {
+    if (!session || !session.tasSlot || !dom.tasVideo) return;
+    if (state.scene === 'tas' && !state.tasError) {
+      if (dom.tasVideo.parentElement !== session.tasSlot) {
+        session.tasSlot.textContent = '';
+        session.tasSlot.appendChild(dom.tasVideo);
+        session.tasSlot.hidden = false;
+        if (state.isAwake && dom.tasVideo.paused) {
+          dom.tasVideo.play().catch(() => {});
+        }
+      }
+    } else {
+      restoreTasVideoToStage();
+      session.tasSlot.hidden = true;
+    }
+  }
+
   function updateMediaSession() {
     if (!('mediaSession' in navigator)) return;
     try {
@@ -1486,6 +1781,7 @@
 
     syncUi();
     updateMediaSession();
+    syncTasPlayback();
 
     if (awake) {
       const results = await Promise.all([
@@ -1580,6 +1876,14 @@
     ctx.fillStyle = statusColor;
     ctx.fillText(statusText, 18, 21.5);
 
+    if (state.scene === 'tas') {
+      ctx.fillStyle = 'rgba(4, 8, 16, 0.56)';
+      ctx.fillRect(10, h - 30, 178, 18);
+      ctx.font = `600 10px ${monoFont}`;
+      ctx.fillStyle = '#00f0ff';
+      ctx.fillText('TAS 100% · LINK\'S AWAKENING DX', 16, h - 21);
+    }
+
     if (state.presetMinutes !== null) {
       const cdText = formatDuration(state.remainingMs);
       ctx.fillStyle = 'rgba(4, 8, 16, 0.62)';
@@ -1626,7 +1930,14 @@
     pipRenderer.setScene(scene);
     if (state.miniSession && state.miniSession.renderer) {
       state.miniSession.renderer.setScene(scene);
+      mountTasVideoIntoMini(state.miniSession);
     }
+    if (scene === 'gbc' && gbcController) {
+      gbcController.ensureBoot().then(() => syncUi());
+    } else if (gbcController) {
+      gbcController.clearInput();
+    }
+    syncTasPlayback();
 
     const buttons = dom.sceneSelector.querySelectorAll('.seg-btn');
     buttons.forEach((btn) => {
@@ -1635,6 +1946,7 @@
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
 
+    syncUi();
     updateMediaSession();
     syncMiniUi();
     if (!silent) {
@@ -1774,6 +2086,25 @@
         width: 100%;
         height: 100%;
         display: block;
+      }
+      .tas-pip-slot {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #020408;
+      }
+      .tas-pip-slot[hidden] {
+        display: none;
+      }
+      .tas-pip-slot video {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        background: #000;
       }
       .scanlines {
         position: fixed;
@@ -1918,6 +2249,11 @@
     canvas.id = 'miniCanvas';
     doc.body.appendChild(canvas);
 
+    const tasSlot = doc.createElement('div');
+    tasSlot.className = 'tas-pip-slot';
+    tasSlot.hidden = true;
+    doc.body.appendChild(tasSlot);
+
     const scanlines = doc.createElement('div');
     scanlines.className = 'scanlines';
     doc.body.appendChild(scanlines);
@@ -1978,6 +2314,7 @@
       canvas,
       compact: true,
       scene: state.scene,
+      gbc: gbcController,
       isAwake: state.isAwake,
     });
 
@@ -2015,6 +2352,7 @@
       kind,
       renderer,
       rafId: 0,
+      tasSlot,
       ui: { statusText, countdownEl, toggleBtn, sceneBtn, barFill },
       removeListeners() {
         toggleBtn.removeEventListener('click', onToggle);
@@ -2026,6 +2364,7 @@
     };
 
     state.miniSession = session;
+    mountTasVideoIntoMini(session);
     syncMiniUi();
 
     const tickMini = (ts) => {
@@ -2061,6 +2400,7 @@
     const s = state.miniSession;
     if (!s) return;
     state.miniSession = null;
+    restoreTasVideoToStage();
     try {
       if (s.rafId && s.win && typeof s.win.cancelAnimationFrame === 'function') {
         s.win.cancelAnimationFrame(s.rafId);
@@ -2126,6 +2466,29 @@
       if (state.miniSession) {
         closeMiniSession();
       }
+
+      // Use #tasVideo directly in TAS mode (zero CORS taint & native video quality)
+      const useTasVideo =
+        state.scene === 'tas' &&
+        !state.tasError &&
+        dom.tasVideo &&
+        dom.tasVideo.readyState >= 2 &&
+        (typeof dom.tasVideo.requestPictureInPicture === 'function' ||
+          (typeof dom.tasVideo.webkitSupportsPresentationMode === 'function' &&
+            dom.tasVideo.webkitSupportsPresentationMode('picture-in-picture')));
+
+      if (useTasVideo) {
+        if (dom.tasVideo.paused) {
+          await dom.tasVideo.play().catch(() => {});
+        }
+        if (typeof dom.tasVideo.requestPictureInPicture === 'function') {
+          await dom.tasVideo.requestPictureInPicture();
+        } else {
+          dom.tasVideo.webkitSetPresentationMode('picture-in-picture');
+        }
+        return;
+      }
+
       if (!initPipVideoStream()) {
         showToast('NAVEGADOR SIN SOPORTE STREAM PIP');
         return;
@@ -2149,13 +2512,19 @@
 
   async function closeVideoPip() {
     try {
-      if (document.pictureInPictureElement === dom.pipVideo && typeof document.exitPictureInPicture === 'function') {
+      if (document.pictureInPictureElement && typeof document.exitPictureInPicture === 'function') {
         await document.exitPictureInPicture();
       } else if (
         hasWebkitVideoPip &&
         dom.pipVideo.webkitPresentationMode === 'picture-in-picture'
       ) {
         dom.pipVideo.webkitSetPresentationMode('inline');
+      } else if (
+        dom.tasVideo &&
+        typeof dom.tasVideo.webkitSetPresentationMode === 'function' &&
+        dom.tasVideo.webkitPresentationMode === 'picture-in-picture'
+      ) {
+        dom.tasVideo.webkitSetPresentationMode('inline');
       }
     } catch (_) {
       // Ignore
@@ -2228,7 +2597,47 @@
   function syncUi() {
     const awake = state.isAwake;
     dom.body.setAttribute('data-awake', awake ? 'true' : 'false');
+    dom.body.setAttribute('data-scene', state.scene);
     dom.statusText.textContent = awake ? 'ALWAYSON // ONLINE' : 'ALWAYSON // STANDBY';
+
+    const isTas = state.scene === 'tas';
+    const isGbc = state.scene === 'gbc';
+    if (dom.tasStage) dom.tasStage.hidden = !isTas;
+    if (dom.tasCreditBadge) {
+      dom.tasCreditBadge.hidden = !isTas;
+      dom.tasCreditBadge.textContent = state.tasLocalUrl
+        ? `VÍDEO LOCAL · ${state.tasLocalName}`
+        : getActiveTasRun().credit;
+    }
+    if (dom.tasScrubber) dom.tasScrubber.hidden = !isTas || state.tasError;
+    if (dom.tasRunBtn) {
+      dom.tasRunBtn.hidden = !isTas;
+      dom.tasRunBtn.textContent = getActiveTasRun().label;
+    }
+    if (dom.tasSpeedBtn) {
+      dom.tasSpeedBtn.hidden = !isTas;
+      dom.tasSpeedBtn.textContent = `${TAS_SPEEDS[state.tasSpeedIdx] || 1}×`;
+    }
+    if (dom.tasAudioBtn) {
+      dom.tasAudioBtn.hidden = !isTas;
+      dom.tasAudioBtn.textContent = state.tasMuted ? 'AUDIO: OFF' : 'AUDIO: ON';
+      dom.tasAudioBtn.setAttribute('aria-pressed', state.tasMuted ? 'false' : 'true');
+    }
+    if (dom.tasLocalBtn) dom.tasLocalBtn.hidden = !isTas;
+
+    if (dom.gbcLoadBtn) dom.gbcLoadBtn.hidden = !isGbc;
+    if (dom.gbcAudioBtn) {
+      dom.gbcAudioBtn.hidden = !isGbc;
+      const muted = gbcController ? gbcController.muted : true;
+      dom.gbcAudioBtn.textContent = muted ? 'AUDIO: OFF' : 'AUDIO: ON';
+      dom.gbcAudioBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
+    }
+    if (dom.gbcSaveBtn) dom.gbcSaveBtn.hidden = !isGbc;
+    if (dom.gbcLoadStateBtn) dom.gbcLoadStateBtn.hidden = !isGbc;
+    if (dom.gbcResetBtn) dom.gbcResetBtn.hidden = !isGbc;
+
+    updateTasOverlay();
+    updateTasScrubber();
 
     dom.powerBtn.setAttribute('aria-pressed', awake ? 'true' : 'false');
     dom.powerBtn.setAttribute(
@@ -2341,6 +2750,9 @@
 
       const nowWall = Date.now();
       updateTimerClock(nowWall);
+      if (state.scene === 'tas') {
+        updateTasScrubber();
+      }
       if (nowWall - state.lastUiSyncMs >= 250) {
         state.lastUiSyncMs = nowWall;
         syncUi();
@@ -2424,6 +2836,187 @@
     }
     dom.fullscreenBtn.addEventListener('click', toggleFullscreen);
 
+    // TAS controls & scrubber
+    if (dom.tasRunBtn) dom.tasRunBtn.addEventListener('click', toggleTasRun);
+    if (dom.tasSpeedBtn) dom.tasSpeedBtn.addEventListener('click', cycleTasSpeed);
+    if (dom.tasAudioBtn) dom.tasAudioBtn.addEventListener('click', toggleTasAudio);
+    if (dom.tasLocalBtn) dom.tasLocalBtn.addEventListener('click', () => dom.videoFileInput && dom.videoFileInput.click());
+    if (dom.tasFallbackLocalBtn) dom.tasFallbackLocalBtn.addEventListener('click', () => dom.videoFileInput && dom.videoFileInput.click());
+    if (dom.tasFallbackGbcBtn) dom.tasFallbackGbcBtn.addEventListener('click', () => setScene('gbc', false));
+
+    if (dom.tasScrubber) {
+      dom.tasScrubber.addEventListener('click', (e) => {
+        const dur = dom.tasVideo ? dom.tasVideo.duration : 0;
+        if (!Number.isFinite(dur) || dur <= 0) return;
+        const rect = dom.tasScrubber.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+        dom.tasVideo.currentTime = ratio * dur;
+        updateTasScrubber();
+      });
+      dom.tasScrubber.addEventListener('keydown', (e) => {
+        const dur = dom.tasVideo ? dom.tasVideo.duration : 0;
+        if (!Number.isFinite(dur) || dur <= 0) return;
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          dom.tasVideo.currentTime = Math.min(dur, dom.tasVideo.currentTime + 30);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          dom.tasVideo.currentTime = Math.max(0, dom.tasVideo.currentTime - 30);
+        }
+        updateTasScrubber();
+      });
+    }
+
+    if (dom.tasVideo) {
+      dom.tasVideo.addEventListener('loadstart', () => {
+        if (state.scene === 'tas') {
+          state.tasLoading = true;
+          updateTasOverlay();
+        }
+      });
+      dom.tasVideo.addEventListener('loadeddata', () => {
+        state.tasLoading = false;
+        state.tasError = false;
+        updateTasOverlay();
+        updateTasScrubber();
+      });
+      dom.tasVideo.addEventListener('canplay', () => {
+        state.tasLoading = false;
+        state.tasError = false;
+        updateTasOverlay();
+      });
+      dom.tasVideo.addEventListener('waiting', () => {
+        if (state.scene === 'tas') {
+          state.tasLoading = true;
+          updateTasOverlay();
+        }
+      });
+      dom.tasVideo.addEventListener('playing', () => {
+        state.tasLoading = false;
+        state.tasError = false;
+        updateTasOverlay();
+      });
+      dom.tasVideo.addEventListener('timeupdate', updateTasScrubber);
+      dom.tasVideo.addEventListener('error', () => {
+        if (state.scene !== 'tas') return;
+        if (!state.tasLocalUrl && state.tasRunId === '100p' && !state.tasFallbackTried) {
+          state.tasFallbackTried = true;
+          state.tasRunId = 'anyp';
+          state.tasLoadedSrc = '';
+          syncTasPlayback();
+          syncUi();
+          showToast('100% NO DISPONIBLE · PROBANDO ANY% 27M', 2800);
+          return;
+        }
+        state.tasLoading = false;
+        state.tasError = true;
+        syncUi();
+      });
+      dom.tasVideo.addEventListener('enterpictureinpicture', () => {
+        state.isVideoPip = true;
+        state.activeVideoPipEl = dom.tasVideo;
+        updateEngineBadge();
+        syncUi();
+        showToast('PIP DE VÍDEO ACTIVO', 2000);
+      });
+      dom.tasVideo.addEventListener('leavepictureinpicture', () => {
+        if (state.activeVideoPipEl === dom.tasVideo) {
+          state.isVideoPip = false;
+          state.activeVideoPipEl = null;
+          syncUi();
+        }
+      });
+      if (typeof dom.tasVideo.webkitSupportsPresentationMode === 'function') {
+        dom.tasVideo.addEventListener('webkitpresentationmodechanged', () => {
+          const entering = dom.tasVideo.webkitPresentationMode === 'picture-in-picture';
+          state.isVideoPip = entering;
+          state.activeVideoPipEl = entering ? dom.tasVideo : null;
+          syncUi();
+        });
+      }
+    }
+
+    // GBC emulator controls
+    if (dom.gbcLoadBtn) {
+      dom.gbcLoadBtn.addEventListener('click', () => dom.romFileInput && dom.romFileInput.click());
+    }
+    if (dom.gbcAudioBtn) {
+      dom.gbcAudioBtn.addEventListener('click', () => {
+        if (!gbcController) return;
+        gbcController.toggleMute();
+        syncUi();
+      });
+    }
+    if (dom.gbcSaveBtn) {
+      dom.gbcSaveBtn.addEventListener('click', async () => {
+        if (!gbcController) return;
+        const ok = await gbcController.saveState();
+        showToast(ok ? 'PARTIDA GUARDADA' : 'NO HAY ROM ACTIVA', 1800);
+      });
+    }
+    if (dom.gbcLoadStateBtn) {
+      dom.gbcLoadStateBtn.addEventListener('click', async () => {
+        if (!gbcController) return;
+        const ok = await gbcController.loadState();
+        showToast(ok ? 'PARTIDA CARGADA' : 'NO HAY GUARDADO PREVIO', 1800);
+      });
+    }
+    if (dom.gbcResetBtn) {
+      dom.gbcResetBtn.addEventListener('click', () => {
+        if (!gbcController) return;
+        const ok = gbcController.reset();
+        showToast(ok ? 'CONSOLA REINICIADA' : 'NO HAY ROM ACTIVA', 1800);
+      });
+    }
+
+    // Local file pickers
+    if (dom.romFileInput) {
+      dom.romFileInput.addEventListener('change', () => {
+        const file = dom.romFileInput.files && dom.romFileInput.files[0];
+        dom.romFileInput.value = '';
+        if (file) handleRomFile(file);
+      });
+    }
+    if (dom.videoFileInput) {
+      dom.videoFileInput.addEventListener('change', () => {
+        const file = dom.videoFileInput.files && dom.videoFileInput.files[0];
+        dom.videoFileInput.value = '';
+        if (file) loadLocalVideoFile(file);
+      });
+    }
+
+    // Drag & drop anywhere (.gbc/.gb -> GBC Real, .mp4/.webm -> Gameplay)
+    window.addEventListener('dragenter', (e) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return;
+      e.preventDefault();
+      state.dragDepth += 1;
+      if (dom.dropOverlay) dom.dropOverlay.hidden = false;
+    });
+    window.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return;
+      e.preventDefault();
+    });
+    window.addEventListener('dragleave', (e) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return;
+      state.dragDepth = Math.max(0, state.dragDepth - 1);
+      if (state.dragDepth === 0 && dom.dropOverlay) dom.dropOverlay.hidden = true;
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      state.dragDepth = 0;
+      if (dom.dropOverlay) dom.dropOverlay.hidden = true;
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!file) return;
+      const name = String(file.name || '').toLowerCase();
+      if (name.endsWith('.gbc') || name.endsWith('.gb')) {
+        handleRomFile(file);
+      } else if (name.endsWith('.mp4') || name.endsWith('.webm') || name.endsWith('.mkv') || file.type.startsWith('video/')) {
+        loadLocalVideoFile(file);
+      } else {
+        showToast('USA UN ARCHIVO .GBC, .GB, .MP4 O .WEBM', 2600);
+      }
+    });
+
     dom.timerPresets.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-minutes]');
       if (!btn) return;
@@ -2505,6 +3098,14 @@
 
       const key = e.key.toLowerCase();
 
+      // Real GBC emulator keyboard routing (don't flash HUD during play)
+      if (state.scene === 'gbc' && gbcController) {
+        if (gbcController.handleKey(key, true)) {
+          e.preventDefault();
+          return;
+        }
+      }
+
       // Optional live manual controls for Isla DX scene (don't flash HUD on each step)
       if (state.scene === 'island' && bgRenderer.island) {
         const dirMap = {
@@ -2561,17 +3162,23 @@
         togglePrimaryPip();
       } else if (key === '1') {
         e.preventDefault();
-        setScene('island', false);
+        setScene('tas', false);
       } else if (key === '2') {
         e.preventDefault();
-        setScene('rain', false);
+        setScene('gbc', false);
       } else if (key === '3') {
         e.preventDefault();
-        setScene('ripples', false);
+        setScene('island', false);
       } else if (key === '4') {
         e.preventDefault();
-        setScene('window', false);
+        setScene('rain', false);
       } else if (key === '5') {
+        e.preventDefault();
+        setScene('ripples', false);
+      } else if (key === '6') {
+        e.preventDefault();
+        setScene('window', false);
+      } else if (key === '7') {
         e.preventDefault();
         setScene('nightsky', false);
       } else if (key === 't') {
@@ -2587,8 +3194,13 @@
     });
 
     document.addEventListener('keyup', (e) => {
-      if (state.scene !== 'island' || !bgRenderer.island) return;
       const key = e.key.toLowerCase();
+      if (state.scene === 'gbc' && gbcController) {
+        if (gbcController.handleKey(key, false)) {
+          return;
+        }
+      }
+      if (state.scene !== 'island' || !bgRenderer.island) return;
       const dirMap = {
         arrowup: 'up',
         arrowdown: 'down',
@@ -2608,12 +3220,21 @@
       if (bgRenderer.island) {
         bgRenderer.island.handleInput('clear');
       }
+      if (gbcController) {
+        gbcController.clearInput();
+      }
     });
 
     window.addEventListener('beforeunload', () => {
       window.clearTimeout(state.hudHideTimer);
       stopBackgroundTicker();
       closeMiniSession();
+      if (gbcController) {
+        gbcController.saveSram();
+      }
+      if (state.tasLocalUrl) {
+        URL.revokeObjectURL(state.tasLocalUrl);
+      }
       releaseWakeLock('main');
       releaseWakeLock('docPip');
     });

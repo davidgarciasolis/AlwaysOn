@@ -5,25 +5,55 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#04060d" />
-    <title>AlwaysOn // Isla DX Speedrun</title>
+    <title>AlwaysOn // Link's Awakening DX</title>
     <link
       rel="icon"
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%2304060d'/%3E%3Cpath d='M12 22V12h10M42 12h10v10M52 42v10H42M22 52H12V42' fill='none' stroke='%2300f0ff' stroke-width='4' stroke-linecap='square'/%3E%3Ccircle cx='32' cy='32' r='8' fill='%2339ffb6'/%3E%3Ccircle cx='32' cy='32' r='15' fill='none' stroke='%2339ffb6' stroke-width='2' opacity='0.45'/%3E%3C/svg%3E"
     />
     <link rel="stylesheet" href="styles.css" />
+    <script src="vendor/gambatte_wasm_b64.js" defer></script>
+    <script src="vendor/gambatte_libretro.classic.js" defer></script>
+    <script src="gbc-emulator.js" defer></script>
     <script src="island-data.js" defer></script>
     <script src="island-sprites.js" defer></script>
     <script src="island.js" defer></script>
     <script src="app.js" defer></script>
   </head>
-  <body data-awake="false">
+  <body data-awake="false" data-scene="tas">
     <canvas id="bgCanvas" aria-hidden="true"></canvas>
+
+    <!-- Full-game uncut 100% TAS stage (kept free of crossorigin for Archive.org CDN) -->
+    <div id="tasStage" class="tas-stage" hidden>
+      <div id="tasFrame" class="tas-frame">
+        <video id="tasVideo" loop muted playsinline preload="metadata"></video>
+        <div id="tasOverlay" class="tas-overlay" hidden>
+          <div id="tasOverlayTitle" class="tas-overlay-title">CARGANDO GAMEPLAY 100%...</div>
+          <div id="tasOverlaySub" class="tas-overlay-sub">CONECTANDO CON TASVIDEOS / ARCHIVE.ORG</div>
+          <div id="tasOverlayActions" class="tas-overlay-actions" hidden>
+            <button id="tasFallbackLocalBtn" class="hud-btn hud-btn-accent" type="button">CARGAR MP4 LOCAL</button>
+            <button id="tasFallbackGbcBtn" class="hud-btn" type="button">ABRIR GBC REAL</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="scanlines" aria-hidden="true"></div>
 
     <!-- Visually hidden (never display:none) elements powering Video PiP and fallback keep-awake -->
     <canvas id="pipCanvas" width="480" height="270" aria-hidden="true"></canvas>
     <video id="pipVideo" muted playsinline autoplay aria-hidden="true"></video>
+
+    <!-- Hidden pickers for local ROM and local video files -->
+    <input id="romFileInput" type="file" accept=".gbc,.gb" hidden />
+    <input id="videoFileInput" type="file" accept="video/mp4,video/webm,video/*" hidden />
+
+    <div id="dropOverlay" class="drop-overlay" hidden>
+      <div class="drop-card">
+        <div class="drop-title">SUELTA TU ARCHIVO AQUÍ</div>
+        <div class="drop-sub">.GBC / .GB → EMULADOR GBC REAL · .MP4 / .WEBM → GAMEPLAY</div>
+      </div>
+    </div>
 
     <div class="hud-layer">
       <div class="corner-brackets" aria-hidden="true">
@@ -45,6 +75,10 @@
             <span id="engineText">STANDBY</span>
           </div>
 
+          <span id="tasCreditBadge" class="tas-credit" hidden>
+            TAS 100% SIN CORTES · TWISTEDTAMMER · TASVIDEOS (CC BY 2.0)
+          </span>
+
           <span
             id="localHint"
             class="local-hint"
@@ -56,12 +90,107 @@
         </div>
 
         <div class="hud-topbar-right">
+          <!-- TAS contextual controls -->
+          <button
+            id="tasRunBtn"
+            class="hud-btn hud-btn-sm"
+            type="button"
+            title="Cambiar entre TAS 100% (51m) y Any% sin warp glitch (27m)"
+            hidden
+          >
+            100% 51M
+          </button>
+
+          <button
+            id="tasSpeedBtn"
+            class="hud-btn hud-btn-sm"
+            type="button"
+            title="Velocidad de reproducción del TAS"
+            hidden
+          >
+            1×
+          </button>
+
+          <button
+            id="tasAudioBtn"
+            class="hud-btn hud-btn-sm"
+            type="button"
+            aria-pressed="false"
+            title="Activar o silenciar audio del gameplay"
+            hidden
+          >
+            AUDIO: OFF
+          </button>
+
+          <button
+            id="tasLocalBtn"
+            class="hud-btn hud-btn-sm"
+            type="button"
+            title="Cargar un archivo de vídeo MP4/WebM local"
+            hidden
+          >
+            MP4 LOCAL
+          </button>
+
+          <!-- GBC emulator contextual controls -->
+          <button
+            id="gbcLoadBtn"
+            class="hud-btn hud-btn-sm"
+            type="button"
+            title="Cargar archivo ROM .gbc o .gb"
+            hidden
+          >
+            CARGAR .GBC
+          </button>
+
+          <button
+            id="gbcAudioBtn"
+            class="hud-btn hud-btn-sm"
+            type="button"
+            aria-pressed="false"
+            title="Activar o silenciar audio del emulador GBC"
+            hidden
+          >
+            AUDIO: OFF
+          </button>
+
+          <button
+            id="gbcSaveBtn"
+            class="hud-btn hud-btn-sm"
+            type="button"
+            title="Guardar partida rápida (save state)"
+            hidden
+          >
+            GUARDAR
+          </button>
+
+          <button
+            id="gbcLoadStateBtn"
+            class="hud-btn hud-btn-sm"
+            type="button"
+            title="Cargar partida rápida (save state)"
+            hidden
+          >
+            CARGAR
+          </button>
+
+          <button
+            id="gbcResetBtn"
+            class="hud-btn hud-btn-sm"
+            type="button"
+            title="Reiniciar consola Game Boy Color"
+            hidden
+          >
+            REINICIAR
+          </button>
+
           <button
             id="mapBtn"
             class="hud-btn hud-btn-sm"
             type="button"
             aria-pressed="false"
             title="Abrir mapa completo 16×16 de la isla (M)"
+            hidden
           >
             MAPA
           </button>
@@ -79,6 +208,21 @@
       </header>
 
       <div class="hud-bottom">
+        <div
+          id="tasScrubber"
+          class="tas-scrubber"
+          role="slider"
+          tabindex="0"
+          aria-label="Progreso del gameplay"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          title="Haz clic para avanzar o retroceder en el gameplay"
+          hidden
+        >
+          <div id="tasScrubberFill" class="tas-scrubber-fill"></div>
+        </div>
+
         <nav class="hud-dock" aria-label="Controles de AlwaysOn">
           <div class="dock-group dock-left">
             <button
@@ -108,11 +252,13 @@
 
           <div class="dock-group dock-center">
             <div id="sceneSelector" class="seg-group" role="group" aria-label="Escena de fondo">
-              <button class="seg-btn is-active" type="button" data-scene="island" aria-pressed="true" title="Speedrun estilo Link's Awakening DX (1)">Isla DX</button>
-              <button class="seg-btn" type="button" data-scene="rain" aria-pressed="false" title="Lluvia neón (2)">Lluvia</button>
-              <button class="seg-btn" type="button" data-scene="ripples" aria-pressed="false" title="Ondas en agua (3)">Ondas</button>
-              <button class="seg-btn" type="button" data-scene="window" aria-pressed="false" title="Cristal con lluvia y bokeh (4)">Cristal</button>
-              <button class="seg-btn" type="button" data-scene="nightsky" aria-pressed="false" title="Cielo nocturno (5)">Cielo</button>
+              <button class="seg-btn is-active" type="button" data-scene="tas" aria-pressed="true" title="Gameplay 100% sin cortes (1)">Gameplay 100%</button>
+              <button class="seg-btn" type="button" data-scene="gbc" aria-pressed="false" title="Emulador real Gambatte GBC con tu ROM (2)">GBC Real</button>
+              <button class="seg-btn" type="button" data-scene="island" aria-pressed="false" title="Speedrun interactivo Isla DX (3)">Isla DX</button>
+              <button class="seg-btn" type="button" data-scene="rain" aria-pressed="false" title="Lluvia neón (4)">Lluvia</button>
+              <button class="seg-btn" type="button" data-scene="ripples" aria-pressed="false" title="Ondas en agua (5)">Ondas</button>
+              <button class="seg-btn" type="button" data-scene="window" aria-pressed="false" title="Cristal con lluvia y bokeh (6)">Cristal</button>
+              <button class="seg-btn" type="button" data-scene="nightsky" aria-pressed="false" title="Cielo nocturno (7)">Cielo</button>
             </div>
           </div>
 
@@ -135,13 +281,13 @@
         <footer class="hud-shortcuts" aria-label="Atajos de teclado">
           <span><kbd>[ESPACIO]</kbd> PLAY/PAUSA</span>
           <span class="sep" aria-hidden="true">·</span>
-          <span><kbd>[↑↓←→ / Z / SHIFT]</kbd> JUGAR</span>
+          <span><kbd>[↑↓←→ / Z / X / ENTER]</kbd> GBC</span>
           <span class="sep" aria-hidden="true">·</span>
           <span><kbd>[M]</kbd> MAPA</span>
           <span class="sep" aria-hidden="true">·</span>
           <span><kbd>[P]</kbd> PIP</span>
           <span class="sep" aria-hidden="true">·</span>
-          <span><kbd>[1-5]</kbd> ESCENA</span>
+          <span><kbd>[1-7]</kbd> ESCENA</span>
           <span class="sep" aria-hidden="true">·</span>
           <span><kbd>[F]</kbd> PANTALLA</span>
         </footer>
