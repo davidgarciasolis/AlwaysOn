@@ -4,7 +4,17 @@
   const DATA = window.AlwaysOnIslandData;
   if (!DATA) return;
 
-  const { FONT_3X5, PAL, BIOMES, INSTRUMENTS, OVERWORLD, DUNGEONS, SPEEDRUN_STEPS } = DATA;
+  const {
+    WORLD_COLS,
+    WORLD_ROWS,
+    FONT_3X5,
+    PAL,
+    BIOMES,
+    INSTRUMENTS,
+    OVERWORLD,
+    DUNGEONS,
+    SPEEDRUN_STEPS,
+  } = DATA;
 
   const TILE = 16;
   const COLS = 16;
@@ -14,11 +24,172 @@
   const HUD_H = 16;
   const BUF_W = PLAY_W; // 256
   const BUF_H = PLAY_H + HUD_H; // 144 (exact 16:9)
-  const TRANSITION_SEC = 0.24;
+  const TRANSITION_SEC = 0.18;
   const MANUAL_TIMEOUT_SEC = 6.0;
 
   const WALKABLE = new Set(['G', 'F', 'P', 'S', 'B', 'D', 'h', 'f', 'u', 'E']);
   const SLASHABLE = new Set(['H']);
+
+  // ---------------------------------------------------------------------------
+  // Pixel-matrix sprite cache (authentic GBC Link's Awakening DX silhouette art)
+  // ---------------------------------------------------------------------------
+  const SPRITE_CACHE = new Map();
+  const HERO_PAL = {
+    '.': null,
+    K: PAL.ink,
+    G: PAL.heroGreen,
+    D: PAL.heroDark,
+    L: PAL.heroHi,
+    S: PAL.skin,
+    T: PAL.skinShade,
+    H: PAL.hair,
+    Y: PAL.hairHi,
+    B: PAL.boot,
+    W: PAL.gold,
+    C: PAL.steel,
+    E: PAL.steelEdge,
+  };
+
+  const HERO_SPRITES = {
+    down0: [
+      '......KKKK......',
+      '.....KLLLLK.....',
+      '....KGGGGGGK....',
+      '...KKGGGGGGKK...',
+      '..KGGYYYYYYGGK..',
+      '..KHHSSSSSSHHK..',
+      '..KHSKSSSSKSHK..',
+      '..KSSSKSSKSSSK..',
+      '...KTTSSSSSTKK..',
+      '..KGGKWWWWKCEK..',
+      '..KGGGGGGGKCEK..',
+      '..KDBBBBBBKCEK..',
+      '...KBBK..KBBK...',
+      '...KKKK..KKKK...',
+    ],
+    down1: [
+      '......KKKK......',
+      '.....KLLLLK.....',
+      '....KGGGGGGK....',
+      '...KKGGGGGGKK...',
+      '..KGGYYYYYYGGK..',
+      '..KHHSSSSSSHHK..',
+      '..KHSKSSSSKSHK..',
+      '..KSSSKSSKSSSK..',
+      '...KTTSSSSSTKK..',
+      '..KGGKWWWWKCEK..',
+      '..KGGGGGGGKCEK..',
+      '...KBBKKKKBDK...',
+      '..KBBK....KKKK..',
+      '..KKKK..........',
+    ],
+    up0: [
+      '......KKKK......',
+      '.....KLLLLK.....',
+      '....KGGGGGGK....',
+      '...KGGGGGGGGK...',
+      '..KGGDDDDDDGGK..',
+      '..KGGDDDDDDGGK..',
+      '..KDDGDDDDGDDK..',
+      '...KHHGGGGHHK...',
+      '...KGGGGGGGGK...',
+      '..KGGWWWWWWGGK..',
+      '..KGGGGGGGGGGK..',
+      '..KDBBBBBBBBDK..',
+      '...KBBK..KBBK...',
+      '...KKKK..KKKK...',
+    ],
+    up1: [
+      '......KKKK......',
+      '.....KLLLLK.....',
+      '....KGGGGGGK....',
+      '...KGGGGGGGGK...',
+      '..KGGDDDDDDGGK..',
+      '..KGGDDDDDDGGK..',
+      '..KDDGDDDDGDDK..',
+      '...KHHGGGGHHK...',
+      '...KGGGGGGGGK...',
+      '..KGGWWWWWWGGK..',
+      '..KGGGGGGGGGGK..',
+      '...KBBBBBBBBK...',
+      '...KKKK..KBBK...',
+      '.........KKKK...',
+    ],
+    right0: [
+      '....KKKK........',
+      '...KLLLLK.......',
+      '..KGGGGGGKK.....',
+      '.KDDGGGGGGGKK...',
+      '.KDKGYYYYYYHK...',
+      '..KKHHSSSSSHK...',
+      '...KHSSSKSSHK...',
+      '...KSSSSSSSTK...',
+      '..KCEKGGGGGGK...',
+      '..KCEKGGGGGGK...',
+      '..KCEKWWWWGGK...',
+      '..KKKKBBBBBBDK..',
+      '...KBBK..KBBK...',
+      '...KKKK..KKKK...',
+    ],
+    right1: [
+      '....KKKK........',
+      '...KLLLLK.......',
+      '..KGGGGGGKK.....',
+      '.KDDGGGGGGGKK...',
+      '.KDKGYYYYYYHK...',
+      '..KKHHSSSSSHK...',
+      '...KHSSSKSSHK...',
+      '...KSSSSSSSTK...',
+      '..KCEKGGGGGGK...',
+      '..KCEKGGGGGGK...',
+      '..KCEKWWWWGGK...',
+      '..KKKKBBBBBBK...',
+      '....KBBK..KKKK..',
+      '....KKKK........',
+    ],
+    itemGet: [
+      '..KK..KKKK..KK..',
+      '.KSSKKLLLLKKSSK.',
+      '.KGGKGGGGGGKGGK.',
+      '..KKGGYYYYGGKK..',
+      '..KHHSSSSSSHHK..',
+      '..KHSKSSSSKSHK..',
+      '..KSSSKSSKSSSK..',
+      '...KTTSSSSSTK...',
+      '...KGGGGGGGGK...',
+      '...KGGWWWWGGK...',
+      '...KGGGGGGGGK...',
+      '...KBBBBBBBBK...',
+      '...KBBK..KBBK...',
+      '...KKKK..KKKK...',
+    ],
+  };
+
+  function getCachedSprite(key, rows, palette, flipX) {
+    const cacheKey = flipX ? `${key}_fx` : key;
+    if (SPRITE_CACHE.has(cacheKey)) return SPRITE_CACHE.get(cacheKey);
+    const h = rows.length;
+    const w = rows[0].length;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const cx = c.getContext('2d');
+    if (cx && typeof cx.fillRect === 'function') {
+      for (let r = 0; r < h; r += 1) {
+        const line = rows[r];
+        for (let col = 0; col < w; col += 1) {
+          const ch = line[flipX ? w - 1 - col : col];
+          const color = palette[ch];
+          if (color) {
+            cx.fillStyle = color;
+            cx.fillRect(col, r, 1, 1);
+          }
+        }
+      }
+    }
+    SPRITE_CACHE.set(cacheKey, c);
+    return c;
+  }
 
   function pxRect(ctx, x, y, w, h, color) {
     ctx.fillStyle = color;
@@ -65,7 +236,6 @@
     return `${x},${y}`;
   }
 
-  // BFS across the 4x3 Koholint overworld graph
   function findOverworldNextDir(fromKey, toKey) {
     if (fromKey === toKey) return null;
     const visited = new Set([fromKey]);
@@ -92,20 +262,15 @@
     return null;
   }
 
-  // ---------------------------------------------------------------------------
-  // Boss factories (9 unique Koholint bosses)
-  // ---------------------------------------------------------------------------
   function createBossForDungeon(d) {
     const type = d.bossType;
     const base = {
       type,
       x: 158,
       y: 62,
-      vx: 44,
-      vy: 30,
       angle: 2.3,
       turnTimer: 0.7,
-      speed: 44,
+      speed: 48,
       hp: d.bossHp,
       maxHp: d.bossHp,
       flash: 0,
@@ -113,7 +278,6 @@
       dead: false,
       dyingTimer: 0,
       puffIndex: 0,
-      phase: 0,
       segments: [],
       history: [],
       projectiles: [],
@@ -123,30 +287,26 @@
       twinY: 62,
       color: d.accent,
     };
-
     if (type === 'moldorm' || type === 'eel') {
       const count = type === 'eel' ? 6 : 5;
       base.segments = Array.from({ length: count }, (_, i) => ({ x: 158 + i * 7, y: 62 }));
       base.history = Array.from({ length: 56 }, (_, i) => ({ x: 158 + i, y: 62 }));
-      base.speed = type === 'eel' ? 56 : 44;
+      base.speed = type === 'eel' ? 60 : 48;
     } else if (type === 'facade') {
       base.x = 128;
       base.y = 58;
       base.speed = 0;
     } else if (type === 'angler') {
-      base.x = 178;
-      base.y = 60;
-      base.speed = 64;
+      base.speed = 68;
     } else if (type === 'eagle') {
-      base.x = 176;
       base.y = 44;
-      base.speed = 70;
+      base.speed = 76;
     }
     return base;
   }
 
   // ---------------------------------------------------------------------------
-  // Procedural 16x16 Biome & Dungeon Tile Renderer
+  // Authentic GBC-DX Styled Procedural Tile Renderers
   // ---------------------------------------------------------------------------
   function drawTile(ctx, code, col, row, time, world) {
     const x = col * TILE;
@@ -155,7 +315,7 @@
 
     if (world.inDungeon) {
       const d = DUNGEONS[world.inDungeon];
-      drawDungeonFloor(ctx, x, y, (col + row) % 2 === 0, d);
+      drawDungeonFloor(ctx, x, y, col, row, d);
       if (code === 'd') drawDungeonWall(ctx, x, y, d, time);
       else if (code === 'i') drawDungeonTorch(ctx, x, y, d, time);
       else if (code === 'u') drawDungeonExitMat(ctx, x, y, d, time);
@@ -205,7 +365,7 @@
         drawStump(ctx, x, y, b);
         break;
       case 'R':
-        drawRoof(ctx, x, y);
+        drawRoof(ctx, x, y, col, time);
         break;
       case 'C':
         drawCottageWall(ctx, x, y);
@@ -214,7 +374,7 @@
         drawCottageDoor(ctx, x, y);
         break;
       case 'K':
-        drawCliffRock(ctx, x, y, b);
+        drawCliffRock(ctx, x, y, b, room.biome === 'castle');
         break;
       case 'I':
         drawPillar(ctx, x, y, b, time);
@@ -238,34 +398,47 @@
 
   function drawGrassTile(ctx, x, y, hash, b) {
     pxRect(ctx, x, y, 16, 16, b.grass1);
-    pxRect(ctx, x + ((hash * 3) % 12), y + ((hash * 5) % 12), 2, 2, b.grass2);
-    pxRect(ctx, x + ((hash * 7 + 2) % 13), y + ((hash * 2 + 4) % 12), 2, 1, b.grassHi);
+    // Tufted GBC grass blades & subtle ground texture
+    pxRect(ctx, x + ((hash * 3) % 11) + 1, y + ((hash * 5) % 10) + 2, 1, 2, b.grassDark);
+    pxRect(ctx, x + ((hash * 3) % 11) + 2, y + ((hash * 5) % 10) + 1, 1, 3, b.grass2);
+    pxRect(ctx, x + ((hash * 7 + 2) % 12), y + ((hash * 2 + 4) % 11), 2, 1, b.grassHi);
+    pxRect(ctx, x + ((hash * 4 + 9) % 13), y + ((hash * 3 + 9) % 12), 1, 1, b.grassHi);
   }
 
   function drawPathTile(ctx, x, y, hash, b) {
     pxRect(ctx, x, y, 16, 16, b.path1);
-    pxRect(ctx, x + ((hash * 5) % 12), y + 2, 3, 2, b.path2);
-    pxRect(ctx, x + ((hash * 3 + 7) % 12), y + 10, 2, 2, b.path2);
+    pxRect(ctx, x + ((hash * 5) % 11), y + 2, 3, 2, b.path2);
+    pxRect(ctx, x + ((hash * 3 + 7) % 11), y + 10, 2, 2, b.path2);
+    pxRect(ctx, x + ((hash * 2 + 4) % 12), y + 6, 1, 1, '#fff0c4');
+    pxRect(ctx, x + ((hash * 6 + 1) % 13), y + 13, 1, 1, b.pathDark);
   }
 
   function drawSandTile(ctx, x, y, hash, isDesert) {
-    pxRect(ctx, x, y, 16, 16, isDesert ? '#ebcb78' : '#f4dc91');
-    pxRect(ctx, x + ((hash * 4) % 12), y + 4, 3, 1, isDesert ? '#cfa953' : '#e1c271');
-    pxRect(ctx, x + ((hash * 7 + 1) % 11), y + 11, 2, 1, isDesert ? '#b58d3c' : '#c7a252');
+    pxRect(ctx, x, y, 16, 16, isDesert ? '#ebcb78' : '#f5de96');
+    pxRect(ctx, x + ((hash * 4) % 11), y + 4, 4, 1, isDesert ? '#d1a84e' : '#e3c36f');
+    pxRect(ctx, x + ((hash * 7 + 1) % 11), y + 11, 3, 1, isDesert ? '#b58d3c' : '#c4a04b');
+    pxRect(ctx, x + ((hash * 3 + 5) % 13), y + 7, 1, 1, '#fff7d4');
   }
 
   function drawBiomeDetail(ctx, x, y, hash, time, biome) {
-    const sway = Math.sin(time * 2.4 + hash) > 0.35 ? 1 : 0;
+    const sway = Math.sin(time * 2.5 + hash) > 0.35 ? 1 : 0;
     if (biome === 'swamp') {
-      pxRect(ctx, x + 4, y + 5, 6, 5, '#468a4d');
-      pxRect(ctx, x + 6, y + 4, 3, 3, '#ff77aa');
+      pxRect(ctx, x + 3, y + 5, 8, 6, '#357342');
+      pxRect(ctx, x + 4, y + 6, 6, 4, '#56a65d');
+      pxRect(ctx, x + 6, y + 4, 3, 3, '#ff85b8');
+      pxRect(ctx, x + 7, y + 5, 1, 1, '#fff59c');
     } else if (biome === 'desert') {
-      pxRect(ctx, x + 5, y + 7, 4, 2, '#94734d');
-      pxRect(ctx, x + 10, y + 11, 2, 2, '#735738');
+      pxRect(ctx, x + 4, y + 7, 5, 2, '#94724a');
+      pxRect(ctx, x + 5, y + 6, 3, 1, '#e6cba0');
+      pxRect(ctx, x + 10, y + 11, 3, 2, '#735738');
     } else {
-      pxRect(ctx, x + 3 + sway, y + 4, 2, 2, '#fff6a6');
-      pxRect(ctx, x + 11 + sway, y + 6, 2, 2, '#ffffff');
-      pxRect(ctx, x + 6 + sway, y + 12, 2, 2, '#ff8cb8');
+      // Classic GBC fluttering daisy flowers
+      pxRect(ctx, x + 3 + sway, y + 4, 3, 3, '#ffffff');
+      pxRect(ctx, x + 4 + sway, y + 5, 1, 1, '#f7c631');
+      pxRect(ctx, x + 10 + sway, y + 6, 3, 3, '#fff6a6');
+      pxRect(ctx, x + 11 + sway, y + 7, 1, 1, '#f59e0b');
+      pxRect(ctx, x + 6 + sway, y + 11, 3, 3, '#ff9cc4');
+      pxRect(ctx, x + 7 + sway, y + 12, 1, 1, '#ffffff');
     }
   }
 
@@ -276,13 +449,14 @@
     if (isLava) {
       pxRect(ctx, x + 2 + shift, y + 3, 5, 2, '#ffbc38');
       pxRect(ctx, x + 8 - shift, y + 10, 5, 2, '#fff078');
+      pxRect(ctx, x + 1, y + 7, 3, 1, '#9e260c');
     } else if (isRiver) {
       pxRect(ctx, x + 3, y + shift, 2, 4, b.water2);
       pxRect(ctx, x + 10, y + ((shift + 5) % 12), 2, 3, PAL.foam);
     } else {
-      pxRect(ctx, x + 2 + shift, y + 4, 4, 1, b.water2);
-      pxRect(ctx, x + 9 - shift, y + 10, 4, 1, PAL.foam);
-      pxRect(ctx, x + 4, y + 13, 3, 1, b.waterDeep);
+      pxRect(ctx, x + 1 + shift, y + 4, 5, 1, b.water2);
+      pxRect(ctx, x + 8 - shift, y + 10, 5, 1, PAL.foam);
+      pxRect(ctx, x + 4, y + 13, 4, 1, b.waterDeep);
     }
   }
 
@@ -290,6 +464,8 @@
     const bob = Math.round(Math.sin(time * 2.6 + x * 0.1) * 1.5);
     pxRect(ctx, x, y, 16, 6 + bob, b.path1);
     pxRect(ctx, x, y + 5 + bob, 16, 2, PAL.foam);
+    pxRect(ctx, x + 3, y + 7 + bob, 4, 1, PAL.foam);
+    pxRect(ctx, x + 10, y + 7 + bob, 3, 1, PAL.foam);
   }
 
   function drawWaterfall(ctx, x, y, time, b) {
@@ -298,8 +474,9 @@
     pxRect(ctx, x, y, 16, 2, b.stone1);
     for (let s = 0; s < 3; s += 1) {
       const sy = (scroll + s * 6) % 14;
-      pxRect(ctx, x + 2, y + sy, 2, 3, PAL.foam);
-      pxRect(ctx, x + 9, y + ((sy + 3) % 14), 2, 3, PAL.foam);
+      pxRect(ctx, x + 2, y + sy, 2, 4, PAL.foam);
+      pxRect(ctx, x + 8, y + ((sy + 3) % 14), 2, 3, PAL.foam);
+      pxRect(ctx, x + 13, y + ((sy + 5) % 14), 2, 3, PAL.foam);
     }
     pxRect(ctx, x, y + 13, 16, 3, PAL.foam);
   }
@@ -310,8 +487,8 @@
       pxRect(ctx, x + i * 4, y, 1, 16, PAL.wood2);
       pxRect(ctx, x + i * 4 + 1, y + 1, 2, 14, PAL.woodHi);
     }
-    pxRect(ctx, x, y, 16, 2, '#52311b');
-    pxRect(ctx, x, y + 14, 16, 2, '#52311b');
+    pxRect(ctx, x, y, 16, 2, '#4d2b15');
+    pxRect(ctx, x, y + 14, 16, 2, '#4d2b15');
   }
 
   function drawPier(ctx, x, y, row) {
@@ -321,27 +498,39 @@
       pxRect(ctx, x + 1, y + i * 4 + 1, 14, 2, PAL.woodHi);
     }
     if (row === 6) {
-      pxRect(ctx, x + 1, y + 13, 3, 3, '#52311b');
-      pxRect(ctx, x + 12, y + 13, 3, 3, '#52311b');
+      pxRect(ctx, x + 1, y + 12, 3, 4, '#4d2b15');
+      pxRect(ctx, x + 12, y + 12, 3, 4, '#4d2b15');
     }
   }
 
+  // Classic scalloped GBC-DX tree canopy with top-left sunlight lobes
   function drawTree(ctx, x, y, b) {
     pxRect(ctx, x + 2, y + 13, 12, 3, b.grassDark);
-    pxRect(ctx, x + 5, y + 10, 6, 5, '#7a4d2c');
-    pxRect(ctx, x + 2, y + 2, 12, 9, PAL.ink);
-    pxRect(ctx, x + 1, y + 4, 14, 7, PAL.ink);
-    pxRect(ctx, x + 3, y + 1, 10, 2, PAL.ink);
-    pxRect(ctx, x + 2, y + 3, 12, 8, b.treeDark);
-    pxRect(ctx, x + 3, y + 2, 10, 7, b.treeMid);
-    pxRect(ctx, x + 4, y + 3, 4, 3, b.treeHi);
-    pxRect(ctx, x + 9, y + 4, 3, 2, b.treeHi);
+    pxRect(ctx, x + 5, y + 10, 6, 5, PAL.ink);
+    pxRect(ctx, x + 6, y + 10, 4, 4, '#7a4d2c');
+    pxRect(ctx, x + 6, y + 10, 1, 4, '#4f2f19');
+    // Outer scalloped silhouette
+    pxRect(ctx, x + 3, y, 10, 2, PAL.ink);
+    pxRect(ctx, x + 1, y + 2, 14, 8, PAL.ink);
+    pxRect(ctx, x, y + 4, 16, 5, PAL.ink);
+    pxRect(ctx, x + 2, y + 10, 12, 2, PAL.ink);
+    // Deep shade canopy
+    pxRect(ctx, x + 2, y + 2, 12, 9, b.treeDark);
+    pxRect(ctx, x + 1, y + 4, 14, 5, b.treeDark);
+    // Mid canopy lobes
+    pxRect(ctx, x + 3, y + 1, 10, 7, b.treeMid);
+    pxRect(ctx, x + 2, y + 3, 12, 5, b.treeMid);
+    // Sunlit clusters
+    pxRect(ctx, x + 3, y + 2, 4, 3, b.treeHi);
+    pxRect(ctx, x + 9, y + 3, 3, 2, b.treeHi);
+    pxRect(ctx, x + 5, y + 6, 3, 2, b.treeHi);
   }
 
   function drawCactus(ctx, x, y) {
-    pxRect(ctx, x + 5, y + 13, 6, 2, '#a68238');
-    pxRect(ctx, x + 6, y + 3, 4, 11, PAL.ink);
-    pxRect(ctx, x + 7, y + 4, 2, 9, '#2fa04c');
+    pxRect(ctx, x + 5, y + 13, 6, 2, '#a68135');
+    pxRect(ctx, x + 6, y + 2, 4, 12, PAL.ink);
+    pxRect(ctx, x + 7, y + 3, 2, 10, '#2fa04c');
+    pxRect(ctx, x + 7, y + 3, 1, 9, '#5fd46e');
     pxRect(ctx, x + 3, y + 6, 4, 3, PAL.ink);
     pxRect(ctx, x + 4, y + 7, 3, 1, '#5fd46e');
     pxRect(ctx, x + 9, y + 5, 4, 3, PAL.ink);
@@ -350,19 +539,24 @@
 
   function drawPalm(ctx, x, y, time, b) {
     const sway = Math.round(Math.sin(time * 1.9 + x * 0.2) * 0.7);
-    pxRect(ctx, x + 4, y + 13, 9, 2, '#c7a252');
+    pxRect(ctx, x + 4, y + 13, 9, 2, '#c4a04b');
     pxRect(ctx, x + 7, y + 10, 3, 4, PAL.wood2);
     pxRect(ctx, x + 6, y + 6, 3, 5, PAL.wood1);
-    pxRect(ctx, x + 1 + sway, y + 2, 6, 3, b.treeMid);
-    pxRect(ctx, x + 9 + sway, y + 2, 6, 3, b.treeMid);
+    pxRect(ctx, x + 7 + sway, y + 4, 3, 3, PAL.woodHi);
+    pxRect(ctx, x + sway, y + 2, 7, 3, b.treeMid);
+    pxRect(ctx, x + 9 + sway, y + 2, 7, 3, b.treeMid);
     pxRect(ctx, x + 3 + sway, y, 10, 3, b.treeHi);
+    pxRect(ctx, x + 6 + sway, y + 4, 2, 2, '#52311b');
+    pxRect(ctx, x + 8 + sway, y + 4, 2, 2, '#52311b');
   }
 
   function drawBush(ctx, x, y, b) {
     pxRect(ctx, x + 2, y + 12, 12, 3, b.grassDark);
-    pxRect(ctx, x + 2, y + 3, 12, 10, PAL.ink);
-    pxRect(ctx, x + 2, y + 4, 12, 8, b.treeDark);
-    pxRect(ctx, x + 3, y + 3, 10, 7, b.treeMid);
+    pxRect(ctx, x + 3, y + 2, 10, 2, PAL.ink);
+    pxRect(ctx, x + 1, y + 4, 14, 7, PAL.ink);
+    pxRect(ctx, x + 2, y + 11, 12, 2, PAL.ink);
+    pxRect(ctx, x + 2, y + 4, 12, 7, b.treeDark);
+    pxRect(ctx, x + 3, y + 3, 10, 6, b.treeMid);
     pxRect(ctx, x + 4, y + 4, 3, 2, b.treeHi);
     pxRect(ctx, x + 9, y + 5, 3, 2, b.treeHi);
   }
@@ -373,37 +567,66 @@
     pxRect(ctx, x + 6, y + 8, 4, 2, b.path1);
   }
 
-  function drawRoof(ctx, x, y) {
+  // Pitched shingle roof with chimney & gentle smoke puff
+  function drawRoof(ctx, x, y, col, time) {
     pxRect(ctx, x, y, 16, 16, PAL.ink);
     pxRect(ctx, x, y + 2, 16, 13, PAL.roof2);
     pxRect(ctx, x, y + 2, 16, 9, PAL.roof1);
-    pxRect(ctx, x + 1, y + 3, 14, 2, PAL.roofHi);
-    pxRect(ctx, x + 2, y + 7, 4, 1, PAL.roof2);
-    pxRect(ctx, x + 9, y + 7, 4, 1, PAL.roof2);
+    pxRect(ctx, x, y + 2, 16, 2, PAL.roofHi);
+    for (let sx = 1; sx < 15; sx += 4) {
+      pxRect(ctx, x + sx, y + 6, 3, 1, PAL.roof2);
+      pxRect(ctx, x + ((sx + 2) % 14), y + 10, 3, 1, PAL.roofHi);
+    }
+    pxRect(ctx, x, y + 14, 16, 2, PAL.ink);
+    if (col === 2 || col === 11) {
+      pxRect(ctx, x + 10, y - 1, 4, 5, '#6a7580');
+      const puffY = Math.round((time * 8) % 6);
+      pxRect(ctx, x + 11, y - 2 - puffY, 2, 2, 'rgba(255,255,255,0.65)');
+    }
   }
 
   function drawCottageWall(ctx, x, y) {
     pxRect(ctx, x, y, 16, 16, PAL.ink);
     pxRect(ctx, x + 1, y, 14, 15, PAL.wall1);
+    pxRect(ctx, x + 1, y + 12, 14, 3, PAL.wall2);
+    // Shuttered window
+    pxRect(ctx, x + 2, y + 4, 2, 6, '#a86432');
+    pxRect(ctx, x + 12, y + 4, 2, 6, '#a86432');
     pxRect(ctx, x + 4, y + 4, 8, 6, PAL.ink);
     pxRect(ctx, x + 5, y + 5, 6, 4, '#6ec5f5');
-    pxRect(ctx, x + 5, y + 5, 2, 2, '#d9f4ff');
+    pxRect(ctx, x + 5, y + 5, 2, 2, '#e3f7ff');
+    pxRect(ctx, x + 7, y + 5, 1, 4, PAL.wood2);
   }
 
   function drawCottageDoor(ctx, x, y) {
     pxRect(ctx, x, y, 16, 16, PAL.ink);
     pxRect(ctx, x + 1, y, 14, 15, PAL.wall1);
+    pxRect(ctx, x + 1, y + 12, 14, 3, PAL.wall2);
     pxRect(ctx, x + 3, y + 3, 10, 12, PAL.ink);
     pxRect(ctx, x + 4, y + 4, 8, 11, PAL.wood1);
     pxRect(ctx, x + 5, y + 5, 6, 10, PAL.door);
-    pxRect(ctx, x + 9, y + 9, 1, 1, PAL.gold);
+    pxRect(ctx, x + 9, y + 9, 1, 1, PAL.goldHi);
   }
 
-  function drawCliffRock(ctx, x, y, b) {
+  // Striated stepped mountain/cliff ledges (or castle battlements in Kanalet)
+  function drawCliffRock(ctx, x, y, b, isCastle) {
     pxRect(ctx, x, y, 16, 16, PAL.ink);
-    pxRect(ctx, x + 1, y + 1, 14, 13, b.stone2);
-    pxRect(ctx, x + 2, y + 1, 12, 9, b.stone1);
-    pxRect(ctx, x + 3, y + 2, 6, 3, b.stoneHi);
+    if (isCastle) {
+      pxRect(ctx, x + 1, y + 1, 14, 14, b.stone2);
+      pxRect(ctx, x + 1, y + 1, 4, 4, b.stoneHi);
+      pxRect(ctx, x + 6, y + 1, 4, 4, b.stoneHi);
+      pxRect(ctx, x + 11, y + 1, 4, 4, b.stoneHi);
+      pxRect(ctx, x + 2, y + 7, 5, 3, b.stone1);
+      pxRect(ctx, x + 9, y + 7, 5, 3, b.stone1);
+      pxRect(ctx, x + 5, y + 11, 6, 3, b.stone1);
+      return;
+    }
+    pxRect(ctx, x + 1, y + 1, 14, 14, b.stone2);
+    pxRect(ctx, x + 1, y + 1, 14, 6, b.stone1);
+    pxRect(ctx, x + 2, y + 1, 12, 2, b.stoneHi);
+    pxRect(ctx, x + 2, y + 6, 12, 1, PAL.ink);
+    pxRect(ctx, x + 4, y + 8, 2, 6, b.stone1);
+    pxRect(ctx, x + 10, y + 8, 2, 6, b.stone1);
   }
 
   function drawPillar(ctx, x, y, b, time) {
@@ -411,14 +634,15 @@
     pxRect(ctx, x + 3, y + 1, 10, 14, PAL.ink);
     pxRect(ctx, x + 4, y + 2, 8, 12, b.stone2);
     pxRect(ctx, x + 4, y + 2, 8, 3, b.stoneHi);
+    pxRect(ctx, x + 5, y + 5, 2, 8, b.stone1);
     const fl = Math.sin(time * 14 + x) > 0 ? 1 : 0;
     pxRect(ctx, x + 6, y - 1, 4, 4, '#ff7b24');
     pxRect(ctx, x + 7, y - 2 + fl, 2, 3, '#fff078');
   }
 
   function drawWeathervane(ctx, x, y, time) {
-    pxRect(ctx, x + 2, y + 12, 12, 4, '#6d7882');
-    pxRect(ctx, x + 3, y + 11, 10, 3, '#c8d1d8');
+    pxRect(ctx, x + 2, y + 12, 12, 4, '#6a7580');
+    pxRect(ctx, x + 3, y + 11, 10, 3, '#d0dae3');
     pxRect(ctx, x + 7, y + 3, 2, 9, PAL.steelEdge);
     pxRect(ctx, x + 4 + (Math.sin(time * 1.4) > 0 ? 0 : 1), y + 3, 8, 2, PAL.gold);
     pxRect(ctx, x + 6, y + 1, 4, 2, PAL.roof1);
@@ -428,6 +652,8 @@
     pxRect(ctx, x + 3, y + 13, 10, 3, b.grassDark);
     pxRect(ctx, x + 4, y + 2, 8, 13, PAL.ink);
     pxRect(ctx, x + 5, y + 3, 6, 11, b.stone1);
+    pxRect(ctx, x + 5, y + 2, 2, 2, b.stoneHi);
+    pxRect(ctx, x + 9, y + 2, 2, 2, b.stoneHi);
     pxRect(ctx, x + 6, y + 5, 1, 1, PAL.ink);
     pxRect(ctx, x + 9, y + 5, 1, 1, PAL.ink);
     pxRect(ctx, x + 7, y + 6, 2, 1, PAL.gold);
@@ -465,13 +691,20 @@
     }
   }
 
-  // Dungeon indoor tiles
-  function drawDungeonFloor(ctx, x, y, alt, d) {
+  // Dungeon floor with authentic GBC-DX interior cast shadows along top/left walls
+  function drawDungeonFloor(ctx, x, y, col, row, d) {
+    const alt = (col + row) % 2 === 0;
     pxRect(ctx, x, y, 16, 16, alt ? d.floor1 : d.floor2);
     pxRect(ctx, x, y, 15, 1, d.floorHi);
     pxRect(ctx, x, y, 1, 15, d.floorHi);
     pxRect(ctx, x + 15, y, 1, 16, PAL.ink);
     pxRect(ctx, x, y + 15, 16, 1, PAL.ink);
+    if (row === 1 && col >= 1 && col <= 14) {
+      pxRect(ctx, x, y, 16, 3, 'rgba(0, 0, 0, 0.28)');
+    }
+    if (col === 1 && row >= 1 && row <= 6) {
+      pxRect(ctx, x, y, 3, 16, 'rgba(0, 0, 0, 0.22)');
+    }
   }
 
   function drawDungeonWall(ctx, x, y, d, time) {
@@ -508,34 +741,34 @@
     pxRect(ctx, x + 3, y + 4, 10, 2, Math.sin(time * 6) > 0 ? d.accent : '#fff');
   }
 
-  // Wind Fish Egg + Ballad of the Wind Fish orbiting instruments
+  // Sculpted giant Wind Fish Egg (46x40) nestled in Mt. Tamaranch
   function drawWindFishEgg(ctx, time, crackPhase, showBallad, world) {
     const cx = 128;
-    const baseY = 44;
-    pxRect(ctx, cx - 22, baseY - 3, 44, 7, 'rgba(0,0,0,0.28)');
-
+    const baseY = 46;
+    pxRect(ctx, cx - 24, baseY - 3, 48, 8, 'rgba(0,0,0,0.32)');
     if (crackPhase > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = `rgba(255, 244, 150, ${(Math.min(0.7, crackPhase * 0.8)).toFixed(3)})`;
-      pxRect(ctx, cx - 3, 0, 6, baseY - 12, ctx.fillStyle);
-      ctx.fillStyle = `rgba(120, 250, 255, ${(Math.min(0.5, crackPhase * 0.6)).toFixed(3)})`;
-      pxRect(ctx, cx - 14, 0, 4, baseY - 16, ctx.fillStyle);
-      pxRect(ctx, cx + 10, 0, 4, baseY - 16, ctx.fillStyle);
+      ctx.fillStyle = `rgba(255, 244, 150, ${(Math.min(0.7, crackPhase * 0.85)).toFixed(3)})`;
+      pxRect(ctx, cx - 4, 0, 8, baseY - 12, ctx.fillStyle);
+      ctx.fillStyle = `rgba(120, 250, 255, ${(Math.min(0.55, crackPhase * 0.65)).toFixed(3)})`;
+      pxRect(ctx, cx - 16, 0, 4, baseY - 16, ctx.fillStyle);
+      pxRect(ctx, cx + 12, 0, 4, baseY - 16, ctx.fillStyle);
       ctx.restore();
     }
 
     const rows = [
-      [12, '#1a1f26'],
-      [18, '#f5f2e6'],
-      [24, '#f5f2e6'],
-      [28, '#fffdf5'],
-      [30, '#fffdf5'],
-      [32, '#f5f2e6'],
-      [32, '#e6e0cc'],
-      [30, '#d8d0b8'],
-      [26, '#c4bca2'],
-      [18, '#1a1f26'],
+      [12, '#181e24'],
+      [18, '#fffdf5'],
+      [24, '#fffdf5'],
+      [30, '#f7f2e4'],
+      [34, '#f7f2e4'],
+      [38, '#f0ead6'],
+      [40, '#f0ead6'],
+      [40, '#e3dcc5'],
+      [38, '#d6ceb5'],
+      [34, '#c7bea3'],
+      [26, '#181e24'],
     ];
     const startY = baseY - rows.length * 3;
     for (let i = 0; i < rows.length; i += 1) {
@@ -544,22 +777,23 @@
       if (i > 0 && i < rows.length - 1) pxRect(ctx, cx - rw / 2 - 2, ry, rw + 4, 3, PAL.ink);
       pxRect(ctx, cx - rw / 2, ry, rw, 3, col);
     }
-    pxRect(ctx, cx - 8, startY + 9, 4, 3, '#f082b4');
-    pxRect(ctx, cx + 6, startY + 12, 4, 3, '#6ee7ff');
-    pxRect(ctx, cx - 3, startY + 18, 5, 4, '#f5c23b');
+    // Pastel speckles
+    pxRect(ctx, cx - 11, startY + 10, 5, 4, '#f280b5');
+    pxRect(ctx, cx + 6, startY + 13, 5, 4, '#6de8ff');
+    pxRect(ctx, cx - 3, startY + 20, 6, 4, '#f7c631');
+    pxRect(ctx, cx + 10, startY + 23, 4, 3, '#f280b5');
 
     if (crackPhase > 0.1) {
-      pxRect(ctx, cx - 2, startY + 9, 3, 7, PAL.goldHi);
-      pxRect(ctx, cx - 5, startY + 16, 4, 3, '#ffffff');
-      pxRect(ctx, cx + 1, startY + 17, 4, 3, PAL.goldHi);
+      pxRect(ctx, cx - 2, startY + 9, 4, 8, PAL.goldHi);
+      pxRect(ctx, cx - 6, startY + 17, 5, 3, '#ffffff');
+      pxRect(ctx, cx + 2, startY + 18, 5, 3, PAL.goldHi);
     }
 
-    // 8 Instruments orbiting the Egg during Ballad!
     if (showBallad) {
       for (let i = 0; i < 8; i += 1) {
         if (!world.instruments[i]) continue;
-        const ang = time * 2.8 + (i * Math.PI) / 4;
-        const ox = cx + Math.cos(ang) * 44;
+        const ang = time * 3.0 + (i * Math.PI) / 4;
+        const ox = cx + Math.cos(ang) * 46;
         const oy = baseY - 12 + Math.sin(ang) * 18;
         pxRect(ctx, ox - 3, oy - 3, 6, 6, PAL.ink);
         pxRect(ctx, ox - 2, oy - 2, 4, 4, INSTRUMENTS[i].color);
@@ -570,12 +804,12 @@
 
   function drawBeachSword(ctx, x, y, time) {
     const gl = Math.sin(time * 8) > 0;
-    pxRect(ctx, x - 3, y + 4, 6, 2, '#c7a252');
-    pxRect(ctx, x - 1, y - 8, 2, 11, PAL.steelEdge);
-    pxRect(ctx, x, y - 7, 1, 9, gl ? '#ffffff' : PAL.steel);
+    pxRect(ctx, x - 3, y + 4, 6, 2, '#c4a04b');
+    pxRect(ctx, x - 1, y - 9, 2, 12, PAL.steelEdge);
+    pxRect(ctx, x, y - 8, 1, 10, gl ? '#ffffff' : PAL.steel);
     pxRect(ctx, x - 4, y + 1, 8, 2, PAL.gold);
     pxRect(ctx, x - 1, y + 3, 2, 2, PAL.wood2);
-    if (gl) pxRect(ctx, x + 3, y - 9, 2, 2, '#fff7a8');
+    if (gl) pxRect(ctx, x + 3, y - 10, 2, 2, '#fff7a8');
   }
 
   function drawInstrumentDrop(ctx, drop, time) {
@@ -590,7 +824,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 9 Unique Boss Sprites
+  // Upgraded 9 Boss Sprites (richer GBC shading & silhouettes)
   // ---------------------------------------------------------------------------
   function drawBoss(ctx, boss, time) {
     if (boss.dead) return;
@@ -611,15 +845,19 @@
               ? Math.sin(time * 16) > 0 ? '#ff2e63' : '#ffae42'
               : i % 2 === 0 ? '#f59e0b' : '#facc15';
         pxRect(ctx, seg.x - half + 1, seg.y - half + 1, sz - 2, sz - 2, col);
+        if (!fl) pxRect(ctx, seg.x - half + 2, seg.y - half + 2, 3, 2, 'rgba(255,255,255,0.45)');
       }
       const hx = Math.round(boss.x - 8);
       const hy = Math.round(boss.y - 8);
       pxRect(ctx, hx, hy, 16, 15, PAL.ink);
       pxRect(ctx, hx + 1, hy + 1, 14, 13, fl ? '#fff' : boss.type === 'eel' ? '#5838a8' : '#d9483b');
+      pxRect(ctx, hx + 2, hy + 2, 12, 4, fl ? '#fff' : boss.type === 'eel' ? '#8c69f5' : '#ff866b');
       pxRect(ctx, hx + 4, hy + 5, 3, 3, '#fff');
       pxRect(ctx, hx + 9, hy + 5, 3, 3, '#fff');
       pxRect(ctx, hx + 5, hy + 6, 1, 2, PAL.ink);
       pxRect(ctx, hx + 10, hy + 6, 1, 2, PAL.ink);
+      pxRect(ctx, hx + 3, hy + 12, 3, 3, PAL.goldHi);
+      pxRect(ctx, hx + 10, hy + 12, 3, 3, PAL.goldHi);
       return;
     }
 
@@ -627,91 +865,98 @@
     const by = Math.round(boss.y);
 
     if (boss.type === 'genie') {
-      // Orbiting flame orbs
       for (let i = 0; i < 4; i += 1) {
         const a = time * 4 + (i * Math.PI) / 2;
-        pxRect(ctx, bx + Math.cos(a) * 18 - 3, by + Math.sin(a) * 14 - 3, 6, 6, '#ff962e');
-        pxRect(ctx, bx + Math.cos(a) * 18 - 1, by + Math.sin(a) * 14 - 1, 2, 2, '#fff8a6');
+        pxRect(ctx, bx + Math.cos(a) * 19 - 3, by + Math.sin(a) * 15 - 3, 6, 6, '#ff7b24');
+        pxRect(ctx, bx + Math.cos(a) * 19 - 1, by + Math.sin(a) * 15 - 1, 2, 2, '#fff8a6');
       }
-      pxRect(ctx, bx - 9, by - 11, 18, 20, PAL.ink);
-      pxRect(ctx, bx - 8, by - 10, 16, 14, fl ? '#fff' : '#9b4de0');
+      // Striped magic bottle base + purple genie torso + golden turban
+      pxRect(ctx, bx - 7, by + 5, 14, 7, PAL.ink);
+      pxRect(ctx, bx - 6, by + 6, 12, 5, fl ? '#fff' : '#f59e0b');
+      pxRect(ctx, bx - 6, by + 8, 12, 2, '#b91c1c');
+      pxRect(ctx, bx - 9, by - 10, 18, 15, PAL.ink);
+      pxRect(ctx, bx - 8, by - 9, 16, 13, fl ? '#fff' : '#8b3fd9');
+      pxRect(ctx, bx - 6, by - 8, 5, 4, fl ? '#fff' : '#c084fc');
       pxRect(ctx, bx - 5, by - 14, 10, 5, PAL.gold);
-      pxRect(ctx, bx - 4, by - 6, 3, 2, '#fff');
-      pxRect(ctx, bx + 2, by - 6, 3, 2, '#fff');
-      pxRect(ctx, bx - 4, by + 4, 8, 5, fl ? '#fff' : '#d86eff');
+      pxRect(ctx, bx - 1, by - 15, 2, 2, '#39ffb6');
+      pxRect(ctx, bx - 4, by - 5, 3, 2, '#fff');
+      pxRect(ctx, bx + 2, by - 5, 3, 2, '#fff');
     } else if (boss.type === 'slimeEye') {
+      const drawEye = (hx, hy, rw, rh) => {
+        pxRect(ctx, hx - rw / 2, hy - rh / 2, rw, rh, PAL.ink);
+        pxRect(ctx, hx - rw / 2 + 1, hy - rh / 2 + 1, rw - 2, rh - 2, fl ? '#fff' : '#26bfd4');
+        pxRect(ctx, hx - rw / 2 + 3, hy - rh / 2 + 2, 5, 3, fl ? '#fff' : '#8ef7ff');
+        pxRect(ctx, hx - 4, hy - 3, 8, 6, '#fff');
+        pxRect(ctx, hx - 1, hy - 2, 3, 4, PAL.ink);
+      };
       if (boss.split) {
-        const drawHalf = (hx, hy) => {
-          pxRect(ctx, hx - 7, hy - 6, 14, 12, PAL.ink);
-          pxRect(ctx, hx - 6, hy - 5, 12, 10, fl ? '#fff' : '#32c7e0');
-          pxRect(ctx, hx - 3, hy - 2, 6, 5, '#fff');
-          pxRect(ctx, hx - 1, hy - 1, 2, 3, PAL.ink);
-        };
-        drawHalf(bx, by);
-        drawHalf(boss.twinX, boss.twinY);
+        drawEye(bx, by, 14, 12);
+        drawEye(boss.twinX, boss.twinY, 14, 12);
       } else {
-        pxRect(ctx, bx - 13, by - 10, 26, 20, PAL.ink);
-        pxRect(ctx, bx - 12, by - 9, 24, 18, fl ? '#fff' : '#28c7d4');
-        pxRect(ctx, bx - 8, by - 4, 6, 6, '#fff');
-        pxRect(ctx, bx + 2, by - 4, 6, 6, '#fff');
-        pxRect(ctx, bx - 6, by - 2, 2, 3, PAL.ink);
-        pxRect(ctx, bx + 4, by - 2, 2, 3, PAL.ink);
+        drawEye(bx, by, 26, 20);
       }
     } else if (boss.type === 'angler') {
-      pxRect(ctx, bx - 14, by - 9, 28, 18, PAL.ink);
-      pxRect(ctx, bx - 13, by - 8, 24, 16, fl ? '#fff' : '#1b72b5');
-      pxRect(ctx, bx + 11, by - 5, 5, 10, fl ? '#fff' : '#38a6e8');
-      pxRect(ctx, bx - 10, by - 4, 4, 4, '#fff');
-      pxRect(ctx, bx - 10, by - 3, 2, 2, PAL.ink);
-      pxRect(ctx, bx - 12, by + 4, 10, 3, '#fff');
-      // Glowing lantern bulb
-      pxRect(ctx, bx - 18, by - 12, 5, 5, Math.sin(time * 12) > 0 ? '#fff078' : '#00f0ff');
+      pxRect(ctx, bx - 14, by - 10, 28, 20, PAL.ink);
+      pxRect(ctx, bx - 13, by - 9, 24, 18, fl ? '#fff' : '#1b72b5');
+      pxRect(ctx, bx - 12, by - 8, 18, 5, fl ? '#fff' : '#4fb5f5');
+      pxRect(ctx, bx + 11, by - 6, 6, 12, fl ? '#fff' : '#38a6e8');
+      pxRect(ctx, bx - 10, by - 4, 5, 5, '#fff');
+      pxRect(ctx, bx - 10, by - 3, 2, 3, PAL.ink);
+      pxRect(ctx, bx - 12, by + 5, 10, 3, '#fff');
+      // Fishing lure glowing bulb
+      pxRect(ctx, bx - 18, by - 13, 6, 6, Math.sin(time * 12) > 0 ? '#fff078' : '#00f0ff');
     } else if (boss.type === 'facade') {
-      pxRect(ctx, bx - 18, by - 14, 36, 28, PAL.ink);
-      pxRect(ctx, bx - 16, by - 12, 32, 24, fl ? '#fff' : '#9c825a');
-      pxRect(ctx, bx - 12, by - 7, 7, 5, '#1a1f26');
-      pxRect(ctx, bx + 5, by - 7, 7, 5, '#1a1f26');
+      pxRect(ctx, bx - 19, by - 15, 38, 30, PAL.ink);
+      pxRect(ctx, bx - 17, by - 13, 34, 26, fl ? '#fff' : '#9c825a');
+      pxRect(ctx, bx - 16, by - 12, 32, 3, '#d4b88a');
+      pxRect(ctx, bx - 12, by - 7, 7, 6, '#181e24');
+      pxRect(ctx, bx + 5, by - 7, 7, 6, '#181e24');
       pxRect(ctx, bx - 9, by - 5, 3, 2, Math.sin(time * 8) > 0 ? '#ff5266' : '#c084fc');
       pxRect(ctx, bx + 7, by - 5, 3, 2, Math.sin(time * 8) > 0 ? '#ff5266' : '#c084fc');
-      pxRect(ctx, bx - 10, by + 5, 20, 4, '#1a1f26');
+      pxRect(ctx, bx - 10, by + 5, 20, 4, '#181e24');
     } else if (boss.type === 'eagle') {
-      const wing = Math.sin(time * 14) > 0 ? -5 : 4;
-      pxRect(ctx, bx - 22, by + wing, 14, 8, fl ? '#fff' : '#c93a4c');
-      pxRect(ctx, bx + 8, by + wing, 14, 8, fl ? '#fff' : '#c93a4c');
+      const wing = Math.sin(time * 14) > 0 ? -6 : 5;
+      pxRect(ctx, bx - 24, by + wing, 15, 8, PAL.ink);
+      pxRect(ctx, bx + 9, by + wing, 15, 8, PAL.ink);
+      pxRect(ctx, bx - 23, by + wing + 1, 13, 6, fl ? '#fff' : '#c93a4c');
+      pxRect(ctx, bx + 10, by + wing + 1, 13, 6, fl ? '#fff' : '#c93a4c');
       pxRect(ctx, bx - 10, by - 8, 20, 16, PAL.ink);
       pxRect(ctx, bx - 9, by - 7, 18, 14, fl ? '#fff' : '#d9483b');
-      pxRect(ctx, bx - 3, by - 2, 6, 4, PAL.gold);
+      pxRect(ctx, bx - 3, by - 2, 6, 4, PAL.goldHi);
       pxRect(ctx, bx - 6, by - 5, 3, 2, '#fff');
       pxRect(ctx, bx + 3, by - 5, 3, 2, '#fff');
     } else if (boss.type === 'hotHead') {
-      const flare = Math.sin(time * 16) > 0 ? 2 : 0;
-      pxRect(ctx, bx - 13 - flare, by - 13, 26 + flare * 2, 26, '#ff6d1f');
-      pxRect(ctx, bx - 11, by - 11, 22, 22, fl ? '#fff' : '#ffd23f');
-      pxRect(ctx, bx - 7, by - 4, 4, 4, PAL.ink);
-      pxRect(ctx, bx + 3, by - 4, 4, 4, PAL.ink);
-      pxRect(ctx, bx - 5, by + 4, 10, 3, '#c92a2a');
+      const flare = Math.sin(time * 16) > 0 ? 3 : 0;
+      pxRect(ctx, bx - 13 - flare, by - 13, 26 + flare * 2, 26, '#e04f1f');
+      pxRect(ctx, bx - 11, by - 11, 22, 22, fl ? '#fff' : '#ffbc38');
+      pxRect(ctx, bx - 8, by - 8, 16, 16, fl ? '#fff' : '#fff078');
+      pxRect(ctx, bx - 6, by - 4, 3, 4, PAL.ink);
+      pxRect(ctx, bx + 3, by - 4, 3, 4, PAL.ink);
+      pxRect(ctx, bx - 5, by + 3, 10, 3, '#c92a2a');
     } else {
-      // D9 Shadow Nightmare (morphs between shadow slime -> mage -> cosmic cyclops!)
-      const form = Math.floor(time * 0.9) % 3;
-      for (let i = 0; i < 4; i += 1) {
-        const a = time * 3.6 + (i * Math.PI) / 2;
-        pxRect(ctx, bx + Math.cos(a) * 20 - 3, by + Math.sin(a) * 16 - 3, 6, 6, '#00f0ff');
+      // D9 Shadow Nightmare (tentacled cosmic cyclops eye + orbiting energy spheres)
+      for (let i = 0; i < 6; i += 1) {
+        const a = time * 3.4 + (i * Math.PI) / 3;
+        const ox = bx + Math.cos(a) * 23;
+        const oy = by + Math.sin(a) * 18;
+        pxRect(ctx, ox - 3, oy - 3, 6, 6, '#140b2e');
+        pxRect(ctx, ox - 2, oy - 2, 4, 4, i % 2 === 0 ? '#00f0ff' : '#ff2e93');
       }
-      if (form === 2) {
-        // Cosmic cyclops eye
-        pxRect(ctx, bx - 14, by - 14, 28, 28, '#ff2e93');
-        pxRect(ctx, bx - 12, by - 12, 24, 24, fl ? '#fff' : '#180d36');
-        pxRect(ctx, bx - 6, by - 6, 12, 12, '#00f0ff');
-        pxRect(ctx, bx - 2, by - 2, 4, 4, '#fff');
-      } else {
-        pxRect(ctx, bx - 12, by - 13, 24, 26, '#7c3aed');
-        pxRect(ctx, bx - 10, by - 11, 20, 22, fl ? '#fff' : '#0f0824');
-        pxRect(ctx, bx - 6, by - 4, 4, 4, '#00f0ff');
-        pxRect(ctx, bx + 2, by - 4, 4, 4, '#ff2e93');
+      // Flailing dark tentacles
+      for (let t = 0; t < 4; t += 1) {
+        const tx = bx - 15 + t * 10;
+        const ty = by + 10 + Math.round(Math.sin(time * 9 + t) * 4);
+        pxRect(ctx, tx - 2, ty, 4, 8, '#3b1c7a');
+        pxRect(ctx, tx - 1, ty + 6, 2, 3, '#ff2e93');
       }
+      pxRect(ctx, bx - 14, by - 14, 28, 26, '#ff2e93');
+      pxRect(ctx, bx - 12, by - 12, 24, 22, fl ? '#fff' : '#12082e');
+      pxRect(ctx, bx - 7, by - 6, 14, 12, '#fff');
+      pxRect(ctx, bx - 4, by - 4, 8, 8, '#00f0ff');
+      pxRect(ctx, bx - 2, by - 2, 4, 4, '#12082e');
+      pxRect(ctx, bx - 1, by - 2, 1, 1, '#fff');
     }
 
-    // Floating boss projectiles
     for (let i = 0; i < boss.projectiles.length; i += 1) {
       const p = boss.projectiles[i];
       pxRect(ctx, p.x - 3, p.y - 3, 6, 6, PAL.ink);
@@ -723,25 +968,32 @@
     const hopOffset = Math.round(hero.z || 0);
     const x = Math.round(hero.x - 8);
     const y = Math.round(hero.y - 10 - hopOffset);
-    const step = hero.moving ? Math.floor(time * 13) % 2 : 0;
-
     pxRect(ctx, x + 3, Math.round(hero.y + 3), 10, 3, 'rgba(0,0,0,0.3)');
 
-    if (world.itemGetTimer > 0) {
-      pxRect(ctx, x + 4, y + 12, 3, 3, PAL.boot);
-      pxRect(ctx, x + 9, y + 12, 3, 3, PAL.boot);
-      pxRect(ctx, x + 3, y + 7, 10, 6, PAL.ink);
-      pxRect(ctx, x + 4, y + 8, 8, 4, PAL.heroGreen);
-      pxRect(ctx, x + 2, y + 3, 3, 5, PAL.heroGreen);
-      pxRect(ctx, x + 11, y + 3, 3, 5, PAL.heroGreen);
-      pxRect(ctx, x + 3, y + 2, 10, 6, PAL.ink);
-      pxRect(ctx, x + 4, y + 4, 8, 4, PAL.skin);
-      pxRect(ctx, x + 4, y + 3, 8, 2, PAL.hair);
-      pxRect(ctx, x + 5, y + 5, 1, 2, PAL.ink);
-      pxRect(ctx, x + 10, y + 5, 1, 2, PAL.ink);
-      pxRect(ctx, x + 3, y + 1, 10, 3, PAL.ink);
-      pxRect(ctx, x + 4, y + 1, 8, 2, PAL.heroGreen);
+    if (hero.slashTimer > 0 && hero.facing === 'up') drawSwordSlash(ctx, hero, hopOffset);
 
+    let key = 'down0';
+    let flipX = false;
+    const frame = hero.moving ? (Math.floor(time * 13) % 2) : 0;
+    if (world.itemGetTimer > 0) {
+      key = 'itemGet';
+    } else if (hero.facing === 'up') {
+      key = frame ? 'up1' : 'up0';
+    } else if (hero.facing === 'right') {
+      key = frame ? 'right1' : 'right0';
+    } else if (hero.facing === 'left') {
+      key = frame ? 'right1' : 'right0';
+      flipX = true;
+    } else {
+      key = frame ? 'down1' : 'down0';
+    }
+
+    const spr = getCachedSprite(key, HERO_SPRITES[key], HERO_PAL, flipX);
+    if (spr && typeof ctx.drawImage === 'function') {
+      ctx.drawImage(spr, x, y);
+    }
+
+    if (world.itemGetTimer > 0) {
       if (world.itemGetType === 'sword') {
         drawBeachSword(ctx, hero.x, hero.y - 16, time);
       } else if (world.itemGetType === 'key') {
@@ -751,49 +1003,9 @@
       } else if (typeof world.itemGetType === 'number') {
         drawInstrumentDrop(ctx, { x: hero.x, y: hero.y - 18, index: world.itemGetType }, time);
       }
-      return;
+    } else if (hero.slashTimer > 0 && hero.facing !== 'up') {
+      drawSwordSlash(ctx, hero, hopOffset);
     }
-
-    if (hero.slashTimer > 0 && hero.facing === 'up') drawSwordSlash(ctx, hero, hopOffset);
-
-    pxRect(ctx, x + 4, y + 12 - step, 3, 3, PAL.boot);
-    pxRect(ctx, x + 9, y + 12 - (1 - step) * (hero.moving ? 1 : 0), 3, 3, PAL.boot);
-    pxRect(ctx, x + 3, y + 7, 10, 6, PAL.ink);
-    pxRect(ctx, x + 4, y + 8, 8, 4, PAL.heroGreen);
-    pxRect(ctx, x + 4, y + 10, 8, 1, PAL.boot);
-    pxRect(ctx, x + 7, y + 10, 2, 1, PAL.gold);
-    pxRect(ctx, x + 3, y + 2, 10, 6, PAL.ink);
-    if (hero.facing === 'up') {
-      pxRect(ctx, x + 4, y + 3, 8, 5, PAL.heroDark);
-      pxRect(ctx, x + 5, y + 1, 6, 4, PAL.heroGreen);
-      pxRect(ctx, x + 6, y, 4, 2, PAL.heroHi);
-    } else {
-      pxRect(ctx, x + 4, y + 4, 8, 4, PAL.skin);
-      pxRect(ctx, x + 4, y + 3, 8, 2, PAL.hair);
-      if (hero.facing === 'down') {
-        pxRect(ctx, x + 5, y + 5, 1, 2, PAL.ink);
-        pxRect(ctx, x + 10, y + 5, 1, 2, PAL.ink);
-      } else if (hero.facing === 'left') {
-        pxRect(ctx, x + 5, y + 5, 1, 2, PAL.ink);
-        pxRect(ctx, x + 10, y + 4, 2, 2, PAL.hair);
-      } else {
-        pxRect(ctx, x + 10, y + 5, 1, 2, PAL.ink);
-        pxRect(ctx, x + 4, y + 4, 2, 2, PAL.hair);
-      }
-      pxRect(ctx, x + 3, y + 1, 10, 3, PAL.ink);
-      pxRect(ctx, x + 4, y + 1, 8, 2, PAL.heroGreen);
-      pxRect(ctx, x + 5, y + 1, 4, 1, PAL.heroHi);
-    }
-
-    if (hero.facing === 'down' || hero.facing === 'left') {
-      pxRect(ctx, x + 11, y + 8, 4, 5, PAL.ink);
-      pxRect(ctx, x + 12, y + 9, 2, 3, PAL.steel);
-    } else if (hero.facing === 'right') {
-      pxRect(ctx, x + 1, y + 8, 4, 5, PAL.ink);
-      pxRect(ctx, x + 2, y + 9, 2, 3, PAL.steel);
-    }
-
-    if (hero.slashTimer > 0 && hero.facing !== 'up') drawSwordSlash(ctx, hero, hopOffset);
   }
 
   function drawSwordSlash(ctx, hero, hopOffset) {
@@ -801,8 +1013,8 @@
     const cx = Math.round(hero.x);
     const cy = Math.round(hero.y - hopOffset);
     const { dx, dy } = dirVec(hero.facing);
-    const bx = cx + dx * 12;
-    const by = cy + dy * 12;
+    const bx = cx + dx * 13;
+    const by = cy + dy * 13;
     const sweep = Math.round((progress - 0.5) * 14);
     const ax = bx + (dy !== 0 ? sweep : 0);
     const ay = by + (dx !== 0 ? sweep : 0);
@@ -826,23 +1038,31 @@
       const sy = y - Math.round(Math.abs(Math.sin(time * 5 + en.phase)) * 3);
       pxRect(ctx, x + 2, sy + 5, 10, 7, PAL.ink);
       pxRect(ctx, x + 2, sy + 6, 10, 5, fl ? '#fff' : '#28c7d4');
+      pxRect(ctx, x + 3, sy + 6, 4, 2, '#9ef8ff');
       pxRect(ctx, x + 4, sy + 8, 2, 2, PAL.ink);
       pxRect(ctx, x + 8, sy + 8, 2, 2, PAL.ink);
     } else if (en.type === 'crab') {
       pxRect(ctx, x + 2, y + 5, 10, 7, PAL.ink);
       pxRect(ctx, x + 3, y + 6, 8, 5, fl ? '#fff' : '#e04f3e');
-      pxRect(ctx, x + 0, y + 4, 3, 3, fl ? '#fff' : '#e04f3e');
-      pxRect(ctx, x + 11, y + 4, 3, 3, fl ? '#fff' : '#e04f3e');
+      pxRect(ctx, x + 4, y + 6, 3, 2, '#ff8c7a');
+      pxRect(ctx, x + 0, y + 4, 3, 3, '#e04f3e');
+      pxRect(ctx, x + 11, y + 4, 3, 3, '#e04f3e');
+      pxRect(ctx, x + 5, y + 7, 1, 2, PAL.ink);
+      pxRect(ctx, x + 8, y + 7, 1, 2, PAL.ink);
     } else if (en.type === 'beetle') {
       pxRect(ctx, x + 2, y + 4, 10, 8, PAL.ink);
       pxRect(ctx, x + 3, y + 5, 8, 6, fl ? '#fff' : '#7b4be0');
+      pxRect(ctx, x + 4, y + 6, 4, 2, '#b794ff');
       pxRect(ctx, x + 5, y + 8, 1, 1, '#fff078');
       pxRect(ctx, x + 8, y + 8, 1, 1, '#fff078');
     } else {
-      pxRect(ctx, x + 2, y + 2, 10, 9, PAL.ink);
-      pxRect(ctx, x + 3, y + 3, 8, 7, fl ? '#fff' : '#c93a4c');
-      pxRect(ctx, x + 12, y + 4, 2, 7, PAL.wood2);
-      pxRect(ctx, x + 12, y + 2, 2, 2, PAL.steel);
+      pxRect(ctx, x + 2, y + 2, 10, 10, PAL.ink);
+      pxRect(ctx, x + 3, y + 3, 8, 8, fl ? '#fff' : '#c93a4c');
+      pxRect(ctx, x + 4, y + 4, 6, 2, '#ff8c99');
+      pxRect(ctx, x + 5, y + 6, 1, 2, '#fff');
+      pxRect(ctx, x + 8, y + 6, 1, 2, '#fff');
+      pxRect(ctx, x + 12, y + 3, 2, 8, PAL.wood2);
+      pxRect(ctx, x + 12, y + 1, 2, 2, PAL.steel);
     }
   }
 
@@ -850,16 +1070,24 @@
     if (cr.type === 'cucco') {
       const x = Math.round(cr.x - 5);
       const y = Math.round(cr.y - 6 - cr.hop);
+      pxRect(ctx, x + 1, Math.round(cr.y + 1), 8, 2, 'rgba(0,0,0,0.2)');
       pxRect(ctx, x + 1, y + 1, 8, 6, PAL.ink);
       pxRect(ctx, x + 2, y + 2, 6, 4, '#fff');
       pxRect(ctx, x + 3, y, 2, 2, PAL.roof1);
+      pxRect(ctx, x + (cr.facing > 0 ? 7 : 1), y + 3, 2, 1, PAL.gold);
     } else if (cr.type === 'npc') {
+      // Shaded village NPC (red/orange dress, face, flowing hair)
       const x = Math.round(cr.x - 6);
-      const y = Math.round(cr.y - 9);
-      pxRect(ctx, x + 2, y + 2, 8, 11, PAL.ink);
-      pxRect(ctx, x + 3, y + 7, 6, 5, '#3b73c9');
-      pxRect(ctx, x + 3, y + 3, 6, 4, PAL.skin);
-      pxRect(ctx, x + 3, y + 2, 6, 2, '#693c1e');
+      const y = Math.round(cr.y - 10);
+      const bob = Math.sin(time * 2.4) > 0.5 ? 1 : 0;
+      pxRect(ctx, x + 2, y + 13, 8, 2, 'rgba(0,0,0,0.22)');
+      pxRect(ctx, x + 2, y + 2 + bob, 8, 12, PAL.ink);
+      pxRect(ctx, x + 3, y + 8 + bob, 6, 5, '#e85d75');
+      pxRect(ctx, x + 4, y + 9 + bob, 4, 2, '#ff9fb0');
+      pxRect(ctx, x + 3, y + 3 + bob, 6, 5, PAL.skin);
+      pxRect(ctx, x + 2, y + 1 + bob, 8, 3, '#c94c24');
+      pxRect(ctx, x + 4, y + 5 + bob, 1, 1, PAL.ink);
+      pxRect(ctx, x + 7, y + 5 + bob, 1, 1, PAL.ink);
     } else if (cr.type === 'butterfly') {
       const flap = Math.sin(time * 18 + cr.phase) > 0;
       pxRect(ctx, cr.x - (flap ? 2 : 1), cr.y, flap ? 2 : 1, 2, cr.color);
@@ -877,6 +1105,7 @@
     const col = drop.type === 'rupeeBlue' ? PAL.rupeeBlue : PAL.rupeeGreen;
     pxRect(ctx, drop.x - 2, y - 4, 5, 8, PAL.ink);
     pxRect(ctx, drop.x - 1, y - 3, 3, 6, col);
+    pxRect(ctx, drop.x, y - 2, 1, 3, '#e8fff2');
   }
 
   function drawEffect(ctx, fx) {
@@ -901,74 +1130,79 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Wind Fish Awakening Ending Scene (twilight sky + raft + flying winged whale!)
+  // Upgraded Wind Fish Awakening Ending (64x34 detailed winged whale!)
   // ---------------------------------------------------------------------------
   function renderEndingScene(ctx, time, endingT) {
-    // Twilight starry sky
     const sky = ctx.createLinearGradient(0, 0, 0, 86);
     sky.addColorStop(0, '#070b1f');
-    sky.addColorStop(0.55, '#192a5e');
-    sky.addColorStop(1, '#4c4680');
+    sky.addColorStop(0.5, '#192a5e');
+    sky.addColorStop(0.84, '#5a437a');
+    sky.addColorStop(1, '#c46f76');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, PLAY_W, 86);
 
-    // Twinkling pixel stars
-    for (let i = 0; i < 28; i += 1) {
+    for (let i = 0; i < 34; i += 1) {
       const sx = (i * 47 + 13) % PLAY_W;
-      const sy = (i * 29 + 7) % 64;
+      const sy = (i * 29 + 7) % 58;
       const tw = Math.sin(time * 5 + i) > 0;
       pxRect(ctx, sx, sy, tw ? 2 : 1, tw ? 2 : 1, i % 3 === 0 ? '#fff6a6' : '#d8f4ff');
     }
 
-    // Moonlit shimmering ocean
+    // Moon reflection over twilight ocean
+    pxRect(ctx, 186, 16, 18, 18, '#fff8cf');
+    pxRect(ctx, 190, 14, 10, 22, '#fff8cf');
     pxRect(ctx, 0, 86, PLAY_W, PLAY_H - 86, '#143866');
     for (let r = 0; r < 6; r += 1) {
       const wy = 90 + r * 6;
-      const shift = Math.floor(time * (10 + r * 2)) % 32;
-      pxRect(ctx, 16 + shift, wy, 20, 1, '#58b4eb');
-      pxRect(ctx, 120 - shift, wy + 2, 24, 1, '#a8e8ff');
-      pxRect(ctx, 200 + (shift % 18), wy, 18, 1, '#58b4eb');
+      const shift = Math.floor(time * (10 + r * 2)) % 28;
+      pxRect(ctx, 14 + shift, wy, 22, 1, '#58b4eb');
+      pxRect(ctx, 174 + (r % 2) * 6, wy, 26 - r * 2, 1, '#fff3b8');
+      pxRect(ctx, 100 - shift * 0.5, wy + 2, 18, 1, '#a8e8ff');
     }
 
-    // Hero peacefully floating on wooden raft
-    const rx = 120;
+    // Hero resting peacefully on wooden raft
+    const rx = 112;
     const ry = 98 + Math.round(Math.sin(time * 2.4) * 1.5);
-    pxRect(ctx, rx - 14, ry, 28, 6, PAL.ink);
-    pxRect(ctx, rx - 13, ry + 1, 26, 4, PAL.wood1);
-    pxRect(ctx, rx - 13, ry + 2, 26, 1, PAL.woodHi);
-    pxRect(ctx, rx - 4, ry - 9, 8, 9, PAL.ink);
-    pxRect(ctx, rx - 3, ry - 5, 6, 4, PAL.heroGreen);
-    pxRect(ctx, rx - 3, ry - 8, 6, 3, PAL.skin);
-    pxRect(ctx, rx - 3, ry - 10, 6, 2, PAL.heroGreen);
+    pxRect(ctx, rx - 15, ry, 30, 6, PAL.ink);
+    pxRect(ctx, rx - 14, ry + 1, 28, 4, PAL.wood1);
+    pxRect(ctx, rx - 14, ry + 2, 28, 1, PAL.woodHi);
+    const heroSpr = getCachedSprite('down0', HERO_SPRITES.down0, HERO_PAL, false);
+    if (heroSpr && typeof ctx.drawImage === 'function') ctx.drawImage(heroSpr, rx - 8, ry - 12);
 
-    // Winged Wind Fish gliding across the twilight sky
+    // Majestic gliding 64x34 Winged Wind Fish
     const prog = Math.min(1, endingT / 4.5);
-    const fx = Math.round(-36 + prog * (PLAY_W + 72));
-    const fy = Math.round(42 + Math.sin(time * 2.2) * 7);
+    const fx = Math.round(18 + prog * (PLAY_W - 36));
+    const fy = Math.round(38 + Math.sin(time * 2.2) * 6);
     const wingY = Math.round(Math.sin(time * 5.2) * 8);
 
-    // Stardust trail
-    for (let i = 0; i < 6; i += 1) {
-      pxRect(ctx, fx - 24 - i * 8, fy + Math.round(Math.sin(time * 6 + i) * 4), 2, 2, i % 2 === 0 ? '#fff08a' : '#70f0ff');
+    // Stardust wake
+    for (let i = 0; i < 8; i += 1) {
+      pxRect(ctx, fx - 32 - i * 8, fy + Math.round(Math.sin(time * 6 + i) * 5), 2, 2, i % 2 === 0 ? '#fff08a' : '#70f0ff');
     }
-    // Sweeping pastel wings
-    pxRect(ctx, fx - 14, fy - 12 + wingY, 22, 9, '#a8e8ff');
-    pxRect(ctx, fx - 12, fy - 10 + wingY, 18, 5, '#ffffff');
-    // Whale body & tail
-    pxRect(ctx, fx - 22, fy - 3, 10, 7, '#2da8d8');
-    pxRect(ctx, fx - 28, fy - 7, 8, 5, '#7de0ff');
-    pxRect(ctx, fx - 28, fy + 2, 8, 5, '#7de0ff');
-    pxRect(ctx, fx - 14, fy - 6, 30, 14, PAL.ink);
-    pxRect(ctx, fx - 13, fy - 5, 28, 12, '#3bb2e6');
-    pxRect(ctx, fx - 11, fy + 1, 24, 5, '#f2fbff');
-    pxRect(ctx, fx + 10, fy - 2, 3, 3, PAL.ink);
-    pxRect(ctx, fx + 11, fy - 2, 1, 1, '#fff');
-    // Golden crown fin
-    pxRect(ctx, fx + 2, fy - 9, 8, 4, PAL.gold);
+    // Back feathered wing
+    pxRect(ctx, fx - 20, fy - 14 + wingY, 28, 10, '#6dc8f5');
+    pxRect(ctx, fx - 18, fy - 12 + wingY, 24, 6, '#e6f9ff');
+    // Tail fluke
+    pxRect(ctx, fx - 30, fy - 8, 10, 6, '#2da8d8');
+    pxRect(ctx, fx - 30, fy + 2, 10, 6, '#7de0ff');
+    // Striped whale body
+    pxRect(ctx, fx - 20, fy - 7, 42, 16, PAL.ink);
+    pxRect(ctx, fx - 19, fy - 6, 40, 14, '#36b2e6');
+    pxRect(ctx, fx - 17, fy - 4, 34, 4, '#7be0ff');
+    pxRect(ctx, fx - 17, fy + 2, 36, 5, '#f2fbff');
+    pxRect(ctx, fx - 10, fy - 6, 2, 10, '#1e7cb0');
+    pxRect(ctx, fx - 2, fy - 6, 2, 10, '#1e7cb0');
+    // Golden crown crest & eye
+    pxRect(ctx, fx + 4, fy - 11, 10, 5, PAL.gold);
+    pxRect(ctx, fx + 6, fy - 13, 6, 3, PAL.goldHi);
+    pxRect(ctx, fx + 12, fy - 2, 4, 3, PAL.ink);
+    pxRect(ctx, fx + 13, fy - 2, 1, 1, '#fff');
+    // Front sunlit wing
+    pxRect(ctx, fx - 12, fy + 2 - wingY * 0.5, 20, 7, '#d9f6ff');
   }
 
   // ---------------------------------------------------------------------------
-  // Upgraded 256x16 GBC Bottom Status Bar (8 Instrument sockets + 4x3 Minimap)
+  // Upgraded 256x16 GBC Bottom Status Bar (with 8 Instruments + 8x8 Minimap)
   // ---------------------------------------------------------------------------
   function drawStatusBar(ctx, world) {
     const y0 = PLAY_H;
@@ -977,7 +1211,7 @@
 
     // [B] Sword slot
     pxRect(ctx, 4, y0 + 4, 21, 10, PAL.ink);
-    pxRect(ctx, 5, y0 + 5, 19, 8, world.hasSword ? '#fff9eb' : '#dcd2bd');
+    pxRect(ctx, 5, y0 + 5, 19, 8, world.hasSword ? '#fff9eb' : PAL.creamDim);
     drawBitmapText(ctx, 'B', 7, y0 + 7, PAL.ink);
     if (world.hasSword) {
       pxRect(ctx, 17, y0 + 6, 2, 5, PAL.steelEdge);
@@ -1006,7 +1240,6 @@
       if (has) pxRect(ctx, ix + 1, iy + 1, 2, 2, INSTRUMENTS[i].hi);
     }
 
-    // Master Key mini-icon
     if (world.hasKey) {
       pxRect(ctx, 132, y0 + 6, 3, 3, PAL.gold);
       pxRect(ctx, 133, y0 + 9, 1, 3, PAL.gold);
@@ -1028,29 +1261,28 @@
       if (full) pxRect(ctx, hx + 1, hy + 1, 1, 1, PAL.heartHi);
     }
 
-    // Live 4x3 biome-colored Koholint minimap
-    const mx = 196;
-    const my = y0 + 3;
-    const frameCol = world.inDungeon ? PAL.gold : PAL.ink;
-    pxRect(ctx, mx - 2, my - 1, 56, 12, frameCol);
-    pxRect(ctx, mx - 1, my, 54, 10, '#14263b');
+    // Live 8x8 full Koholint Island minimap (x=214..250)
+    const mx = 216;
+    const my = y0 + 4;
+    pxRect(ctx, mx - 2, my - 1, 36, 10, world.inDungeon ? PAL.gold : PAL.ink);
+    pxRect(ctx, mx - 1, my, 34, 8, '#0c233a');
     const blink = Math.floor(world.time * 5) % 2 === 0;
-    for (let ry = 0; ry < 3; ry += 1) {
-      for (let rx = 0; rx < 4; rx += 1) {
+    for (let ry = 0; ry < WORLD_ROWS; ry += 1) {
+      for (let rx = 0; rx < WORLD_COLS; rx += 1) {
         const key = roomKey(rx, ry);
         const rm = OVERWORLD[key];
         const b = rm ? BIOMES[rm.biome] : BIOMES.village;
-        const current = key === world.roomKey;
-        pxRect(ctx, mx + rx * 13 + 1, my + ry * 3 + 1, 11, 2, b.mini);
-        if (current && blink) {
-          pxRect(ctx, mx + rx * 13 + 5, my + ry * 3 + 1, 3, 2, world.inDungeon ? '#fff078' : '#ff2e4c');
+        const visited = world.visitedRooms.has(key);
+        pxRect(ctx, mx + rx * 4, my + ry, 4, 1, visited ? b.mini : '#28455e');
+        if (key === world.roomKey && blink) {
+          pxRect(ctx, mx + rx * 4, my + ry, 4, 1, world.inDungeon ? '#fff078' : '#ff2e4c');
         }
       }
     }
   }
 
   // ---------------------------------------------------------------------------
-  // IslandWorld — Full 12-room, 8-dungeon + D9 + Ending Any% Speedrun
+  // IslandWorld — Full 8x8 Koholint (64 screens), 8 Dungeons + D9 + Ending
   // ---------------------------------------------------------------------------
   class IslandWorld {
     constructor(options) {
@@ -1090,12 +1322,38 @@
       return c;
     }
 
+    getMapState() {
+      return {
+        roomKey: this.roomKey,
+        inDungeon: this.inDungeon,
+        visitedRooms: Array.from(this.visitedRooms),
+        clearedDungeons: Array.from(this.clearedDungeons),
+        instruments: this.instruments.slice(),
+        currentName: this.getRoomName(),
+      };
+    }
+
+    teleportToRoom(key) {
+      if (!OVERWORLD[key]) return;
+      this.inDungeon = null;
+      this.boss = null;
+      this.instrumentDrop = null;
+      this.transition = null;
+      this.loadOverworld(key, null);
+      this.hero.x = 7.5 * TILE;
+      this.hero.y = 3.5 * TILE;
+      this.fadeFlash = 0.5;
+      this.manualTimer = MANUAL_TIMEOUT_SEC;
+      this.renderPlayfield(this.playCtx);
+    }
+
     resetRun(overrideRoom, overrideDungeon, forceEnding) {
       this.stepIndex = 0;
       this.hasSword = false;
       this.hasKey = false;
       this.instruments = Array(8).fill(false);
       this.clearedDungeons = new Set();
+      this.visitedRooms = new Set();
       this.rupees = 0;
       this.hearts = 5;
       this.inDungeon = null;
@@ -1108,7 +1366,7 @@
       this.fadeFlash = 0;
       this.transition = null;
       this.noteTimer = 0;
-      this.dashTimer = 0.7;
+      this.dashTimer = 0.8;
       this.dashCooldown = 0;
       this.dustTimer = 0;
       this.hopTimer = 1.1;
@@ -1122,8 +1380,8 @@
         moving: false,
         slashTimer: 0,
         slashCooldown: 0,
-        baseSpeed: 84,
-        dashSpeed: 126,
+        baseSpeed: 98,
+        dashSpeed: 146,
       };
 
       this.manualTimer = 0;
@@ -1140,7 +1398,7 @@
         this.hasKey = true;
         this.instruments.fill(true);
         this.stepIndex = SPEEDRUN_STEPS.length - 1;
-        this.loadOverworld('2,0', null);
+        this.loadOverworld('3,0', null);
         return;
       }
 
@@ -1148,19 +1406,19 @@
         const d = DUNGEONS[overrideDungeon];
         this.hasSword = true;
         this.hasKey = true;
-        if (overrideDungeon === 'D9') {
-          this.instruments.fill(true);
-        } else if (d.instrumentIndex !== null) {
+        if (overrideDungeon === 'D9') this.instruments.fill(true);
+        else if (d.instrumentIndex !== null) {
           for (let i = 0; i < d.instrumentIndex; i += 1) this.instruments[i] = true;
         }
         const idx = SPEEDRUN_STEPS.findIndex((s) => s.kind === 'dungeon' && s.id === overrideDungeon);
         if (idx >= 0) this.stepIndex = idx;
         this.roomKey = d.returnRoom;
+        this.visitedRooms.add(d.returnRoom);
         this.enterDungeon(overrideDungeon);
         return;
       }
 
-      this.loadOverworld(overrideRoom || '1,1', null);
+      this.loadOverworld(overrideRoom || '1,4', null);
     }
 
     currentStep() {
@@ -1169,7 +1427,7 @@
 
     getRoomName() {
       if (this.inDungeon) return DUNGEONS[this.inDungeon].name;
-      return OVERWORLD[this.roomKey] ? OVERWORLD[this.roomKey].name : 'ALDEA';
+      return OVERWORLD[this.roomKey] ? OVERWORLD[this.roomKey].name : 'ALDEA MABE';
     }
 
     loadOverworld(key, enterDir) {
@@ -1177,6 +1435,7 @@
       this.boss = null;
       this.instrumentDrop = null;
       this.roomKey = key;
+      this.visitedRooms.add(key);
       const room = OVERWORLD[key];
       this.grid = room.map.map((row) => row.split(''));
       this.enemies = (room.enemies || []).map((e) => ({
@@ -1187,9 +1446,6 @@
         vy: 0,
         hp: 1,
         flash: 0,
-        kbX: 0,
-        kbY: 0,
-        kbTimer: 0,
         timer: 0.6 + Math.random(),
         phase: Math.random() * 6,
         dead: false,
@@ -1200,7 +1456,7 @@
       this.aiPath = [];
       this.aiTarget = null;
       this.aiRetargetTimer = 0;
-      this.exitCooldown = 0.2;
+      this.exitCooldown = 0.16;
 
       if (enterDir === 'E') {
         this.hero.x = 14;
@@ -1240,8 +1496,8 @@
       this.aiPath = [];
       this.aiTarget = null;
       this.aiRetargetTimer = 0;
-      this.exitCooldown = 0.35;
-      this.fadeFlash = 0.75;
+      this.exitCooldown = 0.3;
+      this.fadeFlash = 0.7;
     }
 
     exitDungeon() {
@@ -1250,7 +1506,7 @@
       this.loadOverworld(d.returnRoom, null);
       this.hero.x = d.returnCol * TILE + 8;
       this.hero.y = d.returnRow * TILE + 8;
-      this.fadeFlash = 0.65;
+      this.fadeFlash = 0.6;
     }
 
     tileAt(col, row) {
@@ -1281,7 +1537,7 @@
     }
 
     triggerHop() {
-      if (this.hero.z <= 0.1) this.hero.vz = 96;
+      if (this.hero.z <= 0.1) this.hero.vz = 98;
     }
 
     handleInput(action, dirOrDown, downFlag) {
@@ -1312,7 +1568,6 @@
       const { dx, dy } = dirVec(this.hero.facing);
       const sx = this.hero.x + dx * 15;
       const sy = this.hero.y + dy * 15;
-
       const col = Math.floor(sx / TILE);
       const row = Math.floor(sy / TILE);
       if (SLASHABLE.has(this.tileAt(col, row))) {
@@ -1344,18 +1599,18 @@
       }
 
       if (this.boss && !this.boss.dead && this.boss.dyingTimer <= 0 && this.boss.hitCooldown <= 0) {
-        let hit = Math.hypot(this.boss.x - sx, this.boss.y - sy) < 22;
+        let hit = Math.hypot(this.boss.x - sx, this.boss.y - sy) < 24;
         let hx = this.boss.x;
         let hy = this.boss.y;
         if (!hit && this.boss.segments.length > 0) {
           const tail = this.boss.segments[this.boss.segments.length - 1];
-          if (Math.hypot(tail.x - sx, tail.y - sy) < 22) {
+          if (Math.hypot(tail.x - sx, tail.y - sy) < 24) {
             hit = true;
             hx = tail.x;
             hy = tail.y;
           }
         }
-        if (!hit && this.boss.split && Math.hypot(this.boss.twinX - sx, this.boss.twinY - sy) < 20) {
+        if (!hit && this.boss.split && Math.hypot(this.boss.twinX - sx, this.boss.twinY - sy) < 22) {
           hit = true;
           hx = this.boss.twinX;
           hy = this.boss.twinY;
@@ -1363,15 +1618,13 @@
         if (hit) {
           this.boss.hp -= 1;
           this.boss.flash = 0.16;
-          this.boss.hitCooldown = 0.28;
+          this.boss.hitCooldown = 0.24;
           this.boss.speed += 10;
-          if (this.boss.type === 'slimeEye' && this.boss.hp <= Math.ceil(this.boss.maxHp / 2)) {
-            this.boss.split = true;
-          }
+          if (this.boss.type === 'slimeEye' && this.boss.hp <= Math.ceil(this.boss.maxHp / 2)) this.boss.split = true;
           this.rupees = Math.min(999, this.rupees + 5);
           this.effects.push({ type: 'sparkle', x: hx, y: hy, vx: 0, vy: -12, life: 0.24, maxLife: 0.24 });
           if (this.boss.hp <= 0) {
-            this.boss.dyingTimer = 0.65;
+            this.boss.dyingTimer = 0.55;
             this.boss.puffIndex = 0;
           }
         }
@@ -1387,11 +1640,11 @@
       const safeDt = Math.min(Math.max(dt, 0.001), 0.06);
       this.time += safeDt;
 
-      if (this.fadeFlash > 0) this.fadeFlash = Math.max(0, this.fadeFlash - safeDt * 2.2);
+      if (this.fadeFlash > 0) this.fadeFlash = Math.max(0, this.fadeFlash - safeDt * 2.4);
 
       if (this.hero.z > 0 || this.hero.vz !== 0) {
         this.hero.z += this.hero.vz * safeDt;
-        this.hero.vz -= 390 * safeDt;
+        this.hero.vz -= 400 * safeDt;
         if (this.hero.z <= 0) {
           this.hero.z = 0;
           this.hero.vz = 0;
@@ -1422,8 +1675,7 @@
         return;
       }
 
-      // Ballad of the Wind Fish on Mount Tamaranch (2,0)
-      if (step.kind === 'ballad' && this.roomKey === '2,0' && !this.inDungeon && this.balladTimer > 0) {
+      if (step.kind === 'ballad' && this.roomKey === '3,0' && !this.inDungeon && this.balladTimer > 0) {
         this.balladTimer += safeDt;
         this.noteTimer -= safeDt;
         if (this.noteTimer <= 0) {
@@ -1440,7 +1692,7 @@
           });
         }
         this.updateEffects(safeDt);
-        if (this.balladTimer >= 2.1) {
+        if (this.balladTimer >= 2.0) {
           this.balladTimer = 0;
           this.stepIndex += 1;
           this.aiPath = [];
@@ -1453,7 +1705,6 @@
       this.hero.slashTimer = Math.max(0, this.hero.slashTimer - safeDt);
       this.hero.slashCooldown = Math.max(0, this.hero.slashCooldown - safeDt);
 
-      // Pegasus Boots dash cycle
       if (this.dashTimer > 0) {
         this.dashTimer -= safeDt;
         if (this.hero.moving) {
@@ -1466,8 +1717,8 @@
       } else {
         this.dashCooldown -= safeDt;
         if (this.dashCooldown <= 0) {
-          this.dashTimer = 0.95;
-          this.dashCooldown = 0.95;
+          this.dashTimer = 1.05;
+          this.dashCooldown = 0.85;
         }
       }
 
@@ -1504,7 +1755,7 @@
       }
       this.hero.facing = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
       const len = Math.hypot(dx, dy);
-      this.moveHeroBy((dx / len) * 90 * dt, (dy / len) * 90 * dt);
+      this.moveHeroBy((dx / len) * 96 * dt, (dy / len) * 96 * dt);
       this.hero.moving = true;
     }
 
@@ -1518,7 +1769,6 @@
     checkObjectivesAndPortals() {
       const step = this.currentStep();
 
-      // Instrument pickup inside dungeon
       if (this.inDungeon && this.instrumentDrop) {
         if (Math.hypot(this.hero.x - this.instrumentDrop.x, this.hero.y - this.instrumentDrop.y) < 18) {
           const idx = this.instrumentDrop.index;
@@ -1526,7 +1776,7 @@
           this.instrumentDrop = null;
           this.clearedDungeons.add(this.inDungeon);
           this.itemGetType = idx;
-          this.itemGetTimer = 0.42;
+          this.itemGetTimer = 0.36;
           this.aiPath = [];
           this.aiTarget = null;
           this.stepIndex += 1;
@@ -1534,13 +1784,12 @@
         }
       }
 
-      // Overworld objectives
       if (!this.inDungeon) {
         if (step.kind === 'item' && step.item === 'sword' && this.roomKey === step.room) {
           if (Math.hypot(this.hero.x - 11.5 * TILE, this.hero.y - 3.5 * TILE) < 18) {
             this.hasSword = true;
             this.itemGetType = 'sword';
-            this.itemGetTimer = 0.4;
+            this.itemGetTimer = 0.36;
             this.rupees = Math.min(999, this.rupees + 10);
             this.stepIndex += 1;
             this.aiPath = [];
@@ -1551,14 +1800,21 @@
           if (Math.hypot(this.hero.x - 14.5 * TILE, this.hero.y - 2.5 * TILE) < 24) {
             this.hasKey = true;
             this.itemGetType = 'key';
-            this.itemGetTimer = 0.4;
+            this.itemGetTimer = 0.36;
             this.rupees = Math.min(999, this.rupees + 25);
             this.stepIndex += 1;
             this.aiPath = [];
             this.aiTarget = null;
             return;
           }
-        } else if (step.kind === 'ballad' && this.roomKey === '2,0' && this.balladTimer === 0) {
+        } else if (step.kind === 'visit' && this.roomKey === step.room) {
+          if (Math.hypot(this.hero.x - (step.col * TILE + 8), this.hero.y - (step.row * TILE + 8)) < 26) {
+            this.stepIndex += 1;
+            this.aiPath = [];
+            this.aiTarget = null;
+            return;
+          }
+        } else if (step.kind === 'ballad' && this.roomKey === '3,0' && this.balladTimer === 0) {
           if (Math.hypot(this.hero.x - 8 * TILE, this.hero.y - 3.8 * TILE) < 22) {
             this.balladTimer = 0.01;
             this.hero.moving = false;
@@ -1568,9 +1824,7 @@
         } else if (step.kind === 'dungeon' && this.roomKey === step.room) {
           const portal = OVERWORLD[this.roomKey].portal;
           if (portal && portal.dungeonId === step.id && this.exitCooldown <= 0) {
-            const px = portal.col * TILE + 8;
-            const py = portal.row * TILE + 8;
-            if (Math.hypot(this.hero.x - px, this.hero.y - py) < 15) {
+            if (Math.hypot(this.hero.x - (portal.col * TILE + 8), this.hero.y - (portal.row * TILE + 8)) < 16) {
               this.enterDungeon(portal.dungeonId);
               return;
             }
@@ -1581,11 +1835,8 @@
 
     checkRoomTransition() {
       if (this.exitCooldown > 0) return;
-
       if (this.inDungeon) {
-        if (this.boss && this.boss.dead && !this.instrumentDrop && this.hero.y >= PLAY_H - 18) {
-          this.exitDungeon();
-        }
+        if (this.boss && this.boss.dead && !this.instrumentDrop && this.hero.y >= PLAY_H - 18) this.exitDungeon();
         return;
       }
 
@@ -1593,7 +1844,6 @@
       const { x, y } = parseRoomCoord(this.roomKey);
       let exitDir = null;
       let nextKey = null;
-
       if (h.x >= PLAY_W - 8 && OVERWORLD[roomKey(x + 1, y)]) {
         exitDir = 'E';
         nextKey = roomKey(x + 1, y);
@@ -1607,7 +1857,6 @@
         exitDir = 'N';
         nextKey = roomKey(x, y - 1);
       }
-
       if (exitDir && nextKey) {
         this.renderPlayfield(this.prevCtx);
         this.loadOverworld(nextKey, exitDir);
@@ -1643,7 +1892,6 @@
 
     chooseTarget() {
       const step = this.currentStep();
-
       if (this.inDungeon) {
         if (this.instrumentDrop) {
           return { c: Math.floor(this.instrumentDrop.x / TILE), r: Math.floor(this.instrumentDrop.y / TILE), kind: 'goal' };
@@ -1664,7 +1912,7 @@
         return { c: 7, r: 7, kind: 'exit', exitDir: 'S' };
       }
 
-      const targetRoom = step.room || '1,1';
+      const targetRoom = step.room || '1,4';
       if (this.roomKey !== targetRoom) {
         const dir = findOverworldNextDir(this.roomKey, targetRoom);
         if (dir === 'E') return { c: COLS - 1, r: 3, kind: 'exit', exitDir: 'E' };
@@ -1673,7 +1921,7 @@
         if (dir === 'N') return { c: 7, r: 0, kind: 'exit', exitDir: 'N' };
       }
 
-      if (step.kind === 'item') return { c: step.col, r: step.row, kind: 'goal' };
+      if (step.kind === 'item' || step.kind === 'visit') return { c: step.col, r: step.row, kind: 'goal' };
       if (step.kind === 'ballad') return { c: 7, r: 3, kind: 'goal' };
       if (step.kind === 'dungeon') {
         const portal = OVERWORLD[this.roomKey].portal;
@@ -1684,7 +1932,6 @@
 
     updateSpeedrunAi(dt) {
       this.aiRetargetTimer -= dt;
-
       if (this.hero.moving && !this.inDungeon) {
         this.hopTimer -= dt;
         if (this.hopTimer <= 0) {
@@ -1693,7 +1940,6 @@
         }
       }
 
-      // Reactive mid-stride slashes
       for (let i = 0; i < this.enemies.length; i += 1) {
         const en = this.enemies[i];
         if (!en.dead && Math.hypot(en.x - this.hero.x, en.y - this.hero.y) < 24) {
@@ -1708,19 +1954,19 @@
         let dist = Math.hypot(tx - this.hero.x, ty - this.hero.y);
         if (this.boss.segments.length > 0) {
           const tail = this.boss.segments[this.boss.segments.length - 1];
-          const dt2 = Math.hypot(tail.x - this.hero.x, tail.y - this.hero.y);
-          if (dt2 < dist) {
+          const d2 = Math.hypot(tail.x - this.hero.x, tail.y - this.hero.y);
+          if (d2 < dist) {
             tx = tail.x;
             ty = tail.y;
-            dist = dt2;
+            dist = d2;
           }
         }
         if (this.boss.split) {
-          const dt3 = Math.hypot(this.boss.twinX - this.hero.x, this.boss.twinY - this.hero.y);
-          if (dt3 < dist) {
+          const d3 = Math.hypot(this.boss.twinX - this.hero.x, this.boss.twinY - this.hero.y);
+          if (d3 < dist) {
             tx = this.boss.twinX;
             ty = this.boss.twinY;
-            dist = dt3;
+            dist = d3;
           }
         }
         if (dist < 28) {
@@ -1729,10 +1975,9 @@
         }
       }
 
-      // Anti-stuck recovery
       if (Math.hypot(this.hero.x - this.aiLastX, this.hero.y - this.aiLastY) < 0.15) {
         this.aiStuckTimer += dt;
-        if (this.aiStuckTimer > 0.8) {
+        if (this.aiStuckTimer > 0.75) {
           this.aiPath = [];
           this.aiTarget = null;
           this.aiRetargetTimer = 0;
@@ -1747,13 +1992,8 @@
       const repath = !this.aiTarget || this.aiRetargetTimer <= 0 || (this.aiPath.length === 0 && this.aiTarget.kind !== 'exit');
       if (repath) {
         this.aiTarget = this.chooseTarget();
-        this.aiPath = this.findTilePath(
-          Math.floor(this.hero.x / TILE),
-          Math.floor(this.hero.y / TILE),
-          this.aiTarget.c,
-          this.aiTarget.r
-        );
-        this.aiRetargetTimer = this.aiTarget.kind === 'boss' ? 0.22 : this.aiTarget.kind === 'exit' ? 8.0 : 1.6;
+        this.aiPath = this.findTilePath(Math.floor(this.hero.x / TILE), Math.floor(this.hero.y / TILE), this.aiTarget.c, this.aiTarget.r);
+        this.aiRetargetTimer = this.aiTarget.kind === 'boss' ? 0.2 : this.aiTarget.kind === 'exit' ? 8.0 : 1.5;
       }
 
       if (this.aiTarget && this.aiTarget.kind === 'exit' && this.aiPath.length === 0) {
@@ -1781,7 +2021,7 @@
         this.hero.facing = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'down' : 'up';
         this.triggerSlash();
       }
-      if (dist < 3.5) {
+      if (dist < 4.0) {
         this.aiPath.shift();
         return;
       }
@@ -1799,7 +2039,7 @@
 
       if (b.dyingTimer > 0) {
         b.dyingTimer -= dt;
-        const pIdx = Math.floor((0.65 - b.dyingTimer) / 0.14);
+        const pIdx = Math.floor((0.55 - b.dyingTimer) / 0.14);
         if (pIdx > b.puffIndex) {
           b.puffIndex = pIdx;
           this.effects.push({ type: 'puff', x: b.x + (Math.random() - 0.5) * 20, y: b.y + (Math.random() - 0.5) * 16, vx: 0, vy: 0, life: 0.34, maxLife: 0.34 });
@@ -1809,7 +2049,7 @@
           const d = DUNGEONS[this.inDungeon];
           if (d && d.id === 'D9') {
             this.clearedDungeons.add('D9');
-            this.stepIndex += 1; // straight to Wind Fish Ending!
+            this.stepIndex += 1;
             this.endingTimer = 0;
             this.fadeFlash = 1.0;
           } else if (d && d.instrumentIndex !== null) {
@@ -1825,9 +2065,9 @@
       if (b.type === 'facade') {
         b.shootTimer -= dt;
         if (b.shootTimer <= 0) {
-          b.shootTimer = 1.4;
+          b.shootTimer = 1.3;
           const a = Math.atan2(this.hero.y - b.y, this.hero.x - b.x);
-          b.projectiles.push({ x: b.x, y: b.y, vx: Math.cos(a) * 58, vy: Math.sin(a) * 58, life: 2.0 });
+          b.projectiles.push({ x: b.x, y: b.y, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, life: 2.0 });
         }
       } else {
         b.turnTimer -= dt;
@@ -1898,6 +2138,7 @@
             cr.timer = 1.0 + Math.random();
             cr.vx = (Math.random() - 0.5) * 18;
             cr.vy = (Math.random() - 0.5) * 12;
+            cr.facing = cr.vx >= 0 ? 1 : -1;
           }
           cr.hop = Math.abs(Math.sin(this.time * 7)) * 2;
           const nx = cr.x + cr.vx * dt;
@@ -1955,15 +2196,13 @@
       }
 
       if (!this.inDungeon) {
-        if (this.roomKey === '2,0') {
+        if (this.roomKey === '3,0') {
           const step = this.currentStep();
           const showBallad = this.balladTimer > 0 || step.kind === 'ballad';
-          const crack = this.balladTimer > 0 ? Math.min(1, this.balladTimer / 1.9) : this.instrumentsCount() >= 8 ? 0.25 : 0;
+          const crack = this.balladTimer > 0 ? Math.min(1, this.balladTimer / 1.8) : this.instrumentsCount() >= 8 ? 0.25 : 0;
           drawWindFishEgg(ctx, this.time, crack, showBallad && this.balladTimer > 0, this);
         }
-        if (this.roomKey === '0,2' && !this.hasSword) {
-          drawBeachSword(ctx, 11.5 * TILE, 3.5 * TILE, this.time);
-        }
+        if (this.roomKey === '1,6' && !this.hasSword) drawBeachSword(ctx, 11.5 * TILE, 3.5 * TILE, this.time);
       }
 
       if (this.inDungeon && this.instrumentDrop) drawInstrumentDrop(ctx, this.instrumentDrop, this.time);
@@ -1971,18 +2210,14 @@
 
       const drawables = [];
       for (let i = 0; i < this.critters.length; i += 1) {
-        if (this.critters[i].type !== 'seagull' && this.critters[i].type !== 'butterfly') {
-          const cr = this.critters[i];
-          drawables.push({ y: cr.y, fn: () => drawCritter(ctx, cr, this.time) });
-        }
+        const cr = this.critters[i];
+        if (cr.type !== 'seagull' && cr.type !== 'butterfly') drawables.push({ y: cr.y, fn: () => drawCritter(ctx, cr, this.time) });
       }
       for (let i = 0; i < this.enemies.length; i += 1) {
         const en = this.enemies[i];
         if (!en.dead) drawables.push({ y: en.y, fn: () => drawEnemy(ctx, en, this.time) });
       }
-      if (this.boss && !this.boss.dead) {
-        drawables.push({ y: this.boss.y, fn: () => drawBoss(ctx, this.boss, this.time) });
-      }
+      if (this.boss && !this.boss.dead) drawables.push({ y: this.boss.y, fn: () => drawBoss(ctx, this.boss, this.time) });
       drawables.push({ y: this.hero.y, fn: () => drawHero(ctx, this.hero, this, this.time) });
       drawables.sort((a, b) => a.y - b.y);
       for (let i = 0; i < drawables.length; i += 1) drawables[i].fn();

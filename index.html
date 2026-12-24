@@ -56,6 +56,16 @@
 
         <div class="hud-topbar-right">
           <button
+            id="mapBtn"
+            class="hud-btn hud-btn-sm"
+            type="button"
+            aria-pressed="false"
+            title="Abrir mapa completo 8×8 de la isla (M)"
+          >
+            MAPA
+          </button>
+
+          <button
             id="fullscreenBtn"
             class="hud-btn hud-btn-sm"
             type="button"
@@ -126,12 +136,33 @@
           <span class="sep" aria-hidden="true">·</span>
           <span><kbd>[↑↓←→ / Z / SHIFT]</kbd> JUGAR</span>
           <span class="sep" aria-hidden="true">·</span>
+          <span><kbd>[M]</kbd> MAPA</span>
+          <span class="sep" aria-hidden="true">·</span>
           <span><kbd>[P]</kbd> PIP</span>
           <span class="sep" aria-hidden="true">·</span>
           <span><kbd>[1-5]</kbd> ESCENA</span>
           <span class="sep" aria-hidden="true">·</span>
           <span><kbd>[F]</kbd> PANTALLA</span>
         </footer>
+      </div>
+    </div>
+
+    <div id="mapModal" class="map-modal" role="dialog" aria-modal="true" aria-labelledby="mapTitle" hidden>
+      <div class="map-card">
+        <div class="map-head">
+          <div>
+            <div id="mapTitle" class="map-title">ISLA DE KOHOLINT · 8×8 (64 PANTALLAS)</div>
+            <div id="mapRegion" class="map-region">UBICACIÓN: ALDEA MABE</div>
+          </div>
+          <button id="mapCloseBtn" class="hud-btn hud-btn-sm" type="button">CERRAR [M]</button>
+        </div>
+        <div id="mapGrid" class="map-grid" role="grid" aria-label="Mapa interactivo 8 por 8"></div>
+        <div class="map-legend">
+          <span><i class="lg-dot lg-here"></i> POSICIÓN</span>
+          <span><i class="lg-dot lg-dun"></i> 1–8 MAZMORRAS</span>
+          <span><i class="lg-dot lg-egg"></i> CIMA HUEVO</span>
+          <span>CLIC PARA TELETRANSPORTAR</span>
+        </div>
       </div>
     </div>
 

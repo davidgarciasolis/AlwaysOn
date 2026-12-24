@@ -81,9 +81,10 @@
         initialRoom: params.get('room') || null,
         initialDungeon: params.get('dungeon') || null,
         initialEnding: params.get('ending') === '1',
+        initialMapOpen: params.get('map') === '1',
       };
     } catch (_) {
-      return { initialRoom: null, initialDungeon: null, initialEnding: false };
+      return { initialRoom: null, initialDungeon: null, initialEnding: false, initialMapOpen: false };
     }
   }
 
@@ -1128,6 +1129,11 @@
     engineText: document.getElementById('engineText'),
     localHint: document.getElementById('localHint'),
     fullscreenBtn: document.getElementById('fullscreenBtn'),
+    mapBtn: document.getElementById('mapBtn'),
+    mapModal: document.getElementById('mapModal'),
+    mapCloseBtn: document.getElementById('mapCloseBtn'),
+    mapRegion: document.getElementById('mapRegion'),
+    mapGrid: document.getElementById('mapGrid'),
     countdownBadge: document.getElementById('countdownBadge'),
     powerBtn: document.getElementById('powerBtn'),
     powerIcon: document.getElementById('powerIcon'),
@@ -1170,6 +1176,7 @@
     isVideoPlaying: false,
     isTogglingPip: false,
     programmaticVideoChange: false,
+    isMapOpen: false,
     hudHovered: false,
     hudHideTimer: null,
     wakeLocks: {
@@ -1639,6 +1646,87 @@
     const idx = SCENES.indexOf(state.scene);
     const next = SCENES[(idx + 1) % SCENES.length];
     setScene(next, false);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Interactive Full 8x8 Koholint Map Overlay
+  // ---------------------------------------------------------------------------
+  function buildMapGrid() {
+    if (!dom.mapGrid || !window.AlwaysOnIslandData) return;
+    const { WORLD_COLS, WORLD_ROWS, OVERWORLD, BIOMES } = window.AlwaysOnIslandData;
+    dom.mapGrid.textContent = '';
+    for (let ry = 0; ry < WORLD_ROWS; ry += 1) {
+      for (let rx = 0; rx < WORLD_COLS; rx += 1) {
+        const key = `${rx},${ry}`;
+        const rm = OVERWORLD[key];
+        const biome = rm ? BIOMES[rm.biome] : BIOMES.village;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'map-cell';
+        btn.dataset.room = key;
+        btn.style.background = biome.mini;
+        btn.title = rm ? `${rm.name} (${key})` : key;
+        btn.setAttribute('aria-label', rm ? `Ir a ${rm.name}` : `Ir a ${key}`);
+        if (rm && rm.portal) {
+          if (rm.portal.dungeonId === 'D9') {
+            btn.textContent = '🥚';
+            btn.style.fontSize = '0.78rem';
+          } else {
+            btn.textContent = rm.portal.dungeonId.replace('D', '');
+            btn.style.color = '#fff8cf';
+            btn.style.textShadow = '0 1px 2px #000';
+          }
+        } else if (key === '1,4') {
+          btn.textContent = '★';
+          btn.style.color = '#fff8cf';
+          btn.style.textShadow = '0 1px 2px #000';
+        }
+        btn.addEventListener('pointerenter', () => {
+          if (rm && dom.mapRegion) dom.mapRegion.textContent = `VER: ${rm.name} (${key})`;
+        });
+        btn.addEventListener('click', () => {
+          if (bgRenderer.island) {
+            setScene('island', true);
+            bgRenderer.island.teleportToRoom(key);
+            showToast(`TELETRANSPORTE: ${rm ? rm.name : key}`, 1800);
+          }
+          setMapOpen(false);
+        });
+        dom.mapGrid.appendChild(btn);
+      }
+    }
+  }
+
+  function refreshMapModal() {
+    if (!state.isMapOpen || !bgRenderer.island || !dom.mapGrid) return;
+    const ms = bgRenderer.island.getMapState();
+    const visited = new Set(ms.visitedRooms);
+    const cleared = new Set(ms.clearedDungeons);
+    if (dom.mapRegion) {
+      dom.mapRegion.textContent = `UBICACIÓN: ${ms.currentName} · ${ms.instruments.filter(Boolean).length}/8 INSTRUMENTOS`;
+    }
+    const cells = dom.mapGrid.querySelectorAll('.map-cell');
+    cells.forEach((cell) => {
+      const key = cell.dataset.room;
+      const rm = window.AlwaysOnIslandData.OVERWORLD[key];
+      cell.classList.toggle('is-current', key === ms.roomKey);
+      cell.classList.toggle('is-unvisited', !visited.has(key));
+      cell.classList.toggle('is-cleared', Boolean(rm && rm.portal && cleared.has(rm.portal.dungeonId)));
+    });
+  }
+
+  function setMapOpen(open) {
+    state.isMapOpen = Boolean(open);
+    if (dom.mapModal) dom.mapModal.hidden = !state.isMapOpen;
+    if (dom.mapBtn) dom.mapBtn.setAttribute('aria-pressed', state.isMapOpen ? 'true' : 'false');
+    if (state.isMapOpen) {
+      if (state.scene !== 'island') setScene('island', true);
+      window.clearTimeout(state.hudHideTimer);
+      dom.body.classList.remove('hud-hidden');
+      refreshMapModal();
+    } else {
+      scheduleHudHide();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -2174,6 +2262,9 @@
       dom.pipVideoBtn.hidden = true;
     }
 
+    if (dom.mapBtn) dom.mapBtn.hidden = state.scene !== 'island';
+    if (state.isMapOpen) refreshMapModal();
+
     updateEngineBadge();
     syncMiniUi();
   }
@@ -2322,6 +2413,13 @@
 
     dom.pipPrimaryBtn.addEventListener('click', togglePrimaryPip);
     dom.pipVideoBtn.addEventListener('click', toggleVideoPip);
+    if (dom.mapBtn) dom.mapBtn.addEventListener('click', () => setMapOpen(!state.isMapOpen));
+    if (dom.mapCloseBtn) dom.mapCloseBtn.addEventListener('click', () => setMapOpen(false));
+    if (dom.mapModal) {
+      dom.mapModal.addEventListener('click', (e) => {
+        if (e.target === dom.mapModal) setMapOpen(false);
+      });
+    }
     dom.fullscreenBtn.addEventListener('click', toggleFullscreen);
 
     dom.timerPresets.addEventListener('click', (e) => {
@@ -2453,7 +2551,10 @@
         return;
       }
 
-      if (key === 'p') {
+      if (key === 'm') {
+        e.preventDefault();
+        setMapOpen(!state.isMapOpen);
+      } else if (key === 'p') {
         e.preventDefault();
         togglePrimaryPip();
       } else if (key === '1') {
@@ -2478,7 +2579,8 @@
         e.preventDefault();
         toggleFullscreen();
       } else if (key === 'escape') {
-        revealHud();
+        if (state.isMapOpen) setMapOpen(false);
+        else revealHud();
       }
     });
 
@@ -2523,6 +2625,7 @@
       dom.localHint.hidden = false;
     }
 
+    buildMapGrid();
     setScene(state.scene, true);
     bindEvents();
     syncUi();
@@ -2533,6 +2636,9 @@
 
     // Attempt automatic keep-awake activation on load (silent fallback if blocked)
     setAwake(true, { silent: true });
+    if (islandInit.initialMapOpen) {
+      setMapOpen(true);
+    }
   }
 
   if (document.readyState === 'loading') {
