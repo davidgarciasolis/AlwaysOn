@@ -10,6 +10,7 @@
   const GB_FPS = 59.7275005696058;
   const FRAME_DT = 1 / GB_FPS;
   const MAX_STEPS_PER_TICK = 4;
+  const GBC_SPEEDS = [1, 2, 4, 8, 16, 'max'];
   const SRAM_SAVE_INTERVAL_MS = 5000;
   const AUDIO_RING_MAX_FRAMES = 4096;
   const AUDIO_BUFFER_FRAMES = 2048;
@@ -328,6 +329,8 @@
       this.stringCache = new Map();
       this.logCbPtr = 0;
       this.audioEnabled = false;
+      this.skipVideo = false;
+      this.skipAudio = false;
       this.audioRing = new StereoRingBuffer(AUDIO_RING_MAX_FRAMES);
 
       this.offCanvas = null;
@@ -461,6 +464,7 @@
     }
 
     _handleVideo(dataPtr, w, h, pitch) {
+      if (this.skipVideo) return;
       if (dataPtr === 0 || (dataPtr >>> 0) === RETRO_HW_FRAME_BUFFER_VALID) return;
       if (w <= 0 || h <= 0) return;
 
@@ -560,7 +564,7 @@
       );
       mod._retro_set_audio_sample_batch(
         mod.addFunction((dataPtr, frames) => {
-          if (this.audioEnabled && dataPtr !== 0 && frames > 0) {
+          if (this.audioEnabled && !this.skipAudio && dataPtr !== 0 && frames > 0) {
             const view = new Int16Array(mod.HEAPU8.buffer, dataPtr, frames * 2);
             this.audioRing.pushInterleaved(view, frames);
           }
@@ -569,7 +573,7 @@
       );
       mod._retro_set_audio_sample(
         mod.addFunction((left, right) => {
-          if (this.audioEnabled) {
+          if (this.audioEnabled && !this.skipAudio) {
             this.audioRing.pushFrame(left, right);
           }
         }, 'vii')
@@ -848,11 +852,25 @@
     }
 
     cycleSpeed() {
-      const speeds = [1, 2, 4];
-      const idx = speeds.indexOf(this.speedMult);
-      this.speedMult = speeds[(idx + 1) % speeds.length];
-      this.fastForward = this.speedMult > 1;
+      const idx = GBC_SPEEDS.indexOf(this.speedMult);
+      this.speedMult = GBC_SPEEDS[(idx + 1) % GBC_SPEEDS.length];
+      this.fastForward = this.speedMult !== 1;
+      this.accumulator = 0;
       return this.speedMult;
+    }
+
+    setSpeed(val) {
+      const normalized = String(val || '').toLowerCase() === 'max' ? 'max' : Number(val);
+      if (GBC_SPEEDS.includes(normalized)) {
+        this.speedMult = normalized;
+        this.fastForward = this.speedMult !== 1;
+        this.accumulator = 0;
+      }
+      return this.speedMult;
+    }
+
+    getSpeedLabel() {
+      return this.speedMult === 'max' ? 'MAX' : `${this.speedMult}×`;
     }
 
     getBotStatus() {
@@ -945,22 +963,59 @@
 
     step(dtSec, isPaused) {
       if (this.status !== 'running' || isPaused) return;
-      const clamped = Math.min(Math.max(dtSec, 0), 0.1);
-      const mult = this.speedMult || (this.fastForward ? 2 : 1);
-      const maxSteps = Math.max(MAX_STEPS_PER_TICK, mult * 3);
-      this.accumulator += clamped * mult;
+      const startMs =
+        typeof performance !== 'undefined' && typeof performance.now === 'function'
+          ? performance.now()
+          : 0;
 
-      let steps = 0;
-      while (this.accumulator >= FRAME_DT && steps < maxSteps) {
-        if (this.botEnabled && this.bot) {
-          this.bot.tick(this.runner);
+      if (this.speedMult === 'max') {
+        const maxTurboSteps = 48;
+        const budgetMs = 12.5;
+        try {
+          for (let i = 0; i < maxTurboSteps; i += 1) {
+            const overBudget = startMs > 0 && performance.now() - startMs >= budgetMs;
+            const isLast = i === maxTurboSteps - 1 || overBudget;
+            this.runner.skipVideo = !isLast;
+            this.runner.skipAudio = !isLast;
+            if (this.botEnabled && this.bot) {
+              this.bot.tick(this.runner);
+            }
+            this.runner.runFrame();
+            if (isLast) break;
+          }
+        } finally {
+          this.runner.skipVideo = false;
+          this.runner.skipAudio = false;
+          this.accumulator = 0;
         }
-        this.runner.runFrame();
-        this.accumulator -= FRAME_DT;
-        steps += 1;
-      }
-      if (steps === maxSteps && this.accumulator > FRAME_DT * 2) {
-        this.accumulator = 0;
+      } else {
+        const clamped = Math.min(Math.max(dtSec, 0), 0.1);
+        const mult = Number(this.speedMult) || 1;
+        const maxSteps = Math.max(MAX_STEPS_PER_TICK, mult * 2);
+        this.accumulator += clamped * mult;
+        const targetSteps = Math.min(maxSteps, Math.floor(this.accumulator / FRAME_DT));
+        const budgetMs = mult > 4 ? 13.5 : 16;
+
+        try {
+          for (let i = 0; i < targetSteps; i += 1) {
+            const overBudget = startMs > 0 && i > 0 && performance.now() - startMs >= budgetMs;
+            const isLast = i === targetSteps - 1 || overBudget;
+            this.runner.skipVideo = !isLast && mult >= 4;
+            this.runner.skipAudio = !isLast && mult >= 8;
+            if (this.botEnabled && this.bot) {
+              this.bot.tick(this.runner);
+            }
+            this.runner.runFrame();
+            this.accumulator -= FRAME_DT;
+            if (isLast) break;
+          }
+        } finally {
+          this.runner.skipVideo = false;
+          this.runner.skipAudio = false;
+        }
+        if (this.accumulator > FRAME_DT * 2) {
+          this.accumulator = FRAME_DT;
+        }
       }
 
       const now = Date.now();
@@ -1180,15 +1235,15 @@
         const leftText =
           this.botEnabled && this.bot
             ? `BOT · ${this.bot.getStatus().stageLabel}`.slice(0, 28)
-            : this.speedMult > 1
-              ? `GBC REAL · ${this.speedMult}×`
+            : this.speedMult !== 1
+              ? `GBC REAL · ${this.getSpeedLabel()}`
               : 'GBC REAL';
         ctx.fillText(leftText, x, y + dh + 10);
         ctx.textAlign = 'right';
         ctx.fillStyle = 'rgba(182, 212, 232, 0.66)';
         const rightText =
           this.botEnabled && this.bot
-            ? `${this.speedMult}× · TECLA=MANUAL`
+            ? `${this.getSpeedLabel()} · TECLA=MANUAL`
             : 'WASD/↑↓←→ · Z=A · X=B · ENTER';
         ctx.fillText(rightText, x + dw, y + dh + 10);
       }

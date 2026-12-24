@@ -102,6 +102,7 @@
         initialEnding: params.get('ending') === '1',
         initialMapOpen: params.get('map') === '1',
         botDisabled: params.get('bot') === '0',
+        initialSpeed: params.get('speed') || null,
       };
     } catch (_) {
       return {
@@ -110,6 +111,7 @@
         initialEnding: false,
         initialMapOpen: false,
         botDisabled: false,
+        initialSpeed: null,
       };
     }
   }
@@ -1323,6 +1325,9 @@
   const islandInit = loadIslandParams();
   if (gbcController) {
     gbcController.botEnabled = !islandInit.botDisabled;
+    if (islandInit.initialSpeed && typeof gbcController.setSpeed === 'function') {
+      gbcController.setSpeed(islandInit.initialSpeed);
+    }
     gbcController.onBotStateChange = (st) => {
       if (st && st.manualTakeover) {
         showToast('CONTROL MANUAL · PULSA BOT PARA REANUDAR', 2600);
@@ -2651,7 +2656,7 @@
     }
     if (dom.gbcSpeedBtn) {
       dom.gbcSpeedBtn.hidden = !isGbc;
-      dom.gbcSpeedBtn.textContent = `${gbcController ? gbcController.speedMult : 1}×`;
+      dom.gbcSpeedBtn.textContent = gbcController ? gbcController.getSpeedLabel() : '1×';
     }
     if (dom.gbcLoadBtn) dom.gbcLoadBtn.hidden = !isGbc;
     if (dom.gbcAudioBtn) {
@@ -2976,8 +2981,8 @@
     if (dom.gbcSpeedBtn) {
       dom.gbcSpeedBtn.addEventListener('click', () => {
         if (!gbcController) return;
-        const spd = gbcController.cycleSpeed();
-        showToast(`VELOCIDAD GBC: ${spd}×`, 1400);
+        gbcController.cycleSpeed();
+        showToast(`VELOCIDAD GBC: ${gbcController.getSpeedLabel()}`, 1400);
         syncUi();
       });
     }
