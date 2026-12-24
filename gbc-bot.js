@@ -14,6 +14,8 @@
     ROOM_TRANSITION: 0xc124,
     ROOM_TRANS_DIR: 0xc125,
     INV_APPEARING: 0xc14f,
+    GRABBING: 0xc15a,
+    CARRYING: 0xc15c,
     DIALOG_STATE: 0xc19f,
     DIALOG_WAITING: 0xc1cc,
 
@@ -27,6 +29,7 @@
     WARPS_BASE: 0xd401,
     WARP_POS_BASE: 0xd416,
     ROOM_OBJECTS: 0xd711,
+    CRYSTAL_SWITCH: 0xd6fb,
     OW_ROOM_STATUS: 0xd800,
     INDOOR1_ROOM_STATUS: 0xd900,
 
@@ -291,13 +294,17 @@
     allowLockedDoor,
     allowBossDoor,
     allowKeyBlock,
-    allowPitJump
+    allowPitJump,
+    crystalSwitch
   ) {
     if (phys === 0x00 || phys === 0x02 || phys === 0x03 || phys === 0x05 || phys === 0x06 || phys === 0x0a) {
       return true;
     }
     if (phys >= 0x70 && phys <= 0x7f) return true;
-    if (isIndoor && (phys === 0x0b || phys === 0x8a || phys === 0x8b || tileId === 0xbe || tileId === 0xbf)) return true;
+    if (isIndoor && (phys === 0x0b || phys === 0x8a || phys === 0x8b || tileId === 0xbe || tileId === 0xbf || tileId === 0xcb)) return true;
+    if (phys === 0x04 && ((tileId === 0xdb && (crystalSwitch || 0) === 0) || (tileId === 0xdc && (crystalSwitch || 0) !== 0))) {
+      return true;
+    }
     if (allowBush && isCuttableBush(tileId, isIndoor)) return true;
     if (allowKeyhole && phys === 0xc0) return true;
     if (allowLockedDoor && phys >= 0x90 && phys <= 0x93) return true;
@@ -393,6 +400,8 @@
       dialogState: rb(ADDR.DIALOG_STATE),
       dialogWaiting: rb(ADDR.DIALOG_WAITING),
       invAppearing: rb(ADDR.INV_APPEARING),
+      grabbing: rb(ADDR.GRABBING),
+      carrying: rb(ADDR.CARRYING),
       invCursor: rb(ADDR.INV_CURSOR),
       saveSlot: rb(ADDR.SAVE_SLOT),
       nameCharIdx: rb(ADDR.NAME_CHAR_IDX),
@@ -428,6 +437,7 @@
       health: rb(ADDR.HEALTH),
       maxHearts: rb(ADDR.MAX_HEARTS),
       roomStatus: rb(ADDR.ROOM_STATUS),
+      crystalSwitch: rb(ADDR.CRYSTAL_SWITCH),
       owTailCaveStatus: rb(ADDR.OW_ROOM_STATUS + 0xd3),
       d1Status,
       d2Status,
@@ -487,6 +497,7 @@
       this.fileSelectWait = 0;
       this.nameWait = 0;
       this.equipCooldown = 0;
+      this.desiredEquip = null;
       this.witchVisited = false;
       this.raccoonCured = false;
       this.m3FromMabe = false;
@@ -665,7 +676,8 @@
             allowLockedDoor,
             allowBossDoor,
             allowKeyBlock,
-            allowPitJump
+            allowPitJump,
+            gs.crystalSwitch
           );
           if (!passable && phys === 0x10 && dy === 1) {
             // Overworld ledge: only jumpable southwards
@@ -767,6 +779,9 @@
           const p = this._pulse('start', 3, 12);
           return { done: false, buttons: p ? [p] : [] };
         }
+        if (this.desiredEquip && this.desiredEquip.itemId === itemId) {
+          this.desiredEquip = null;
+        }
         return { done: true, button: existing, buttons: [] };
       }
 
@@ -775,6 +790,7 @@
           this.equipCooldown -= 1;
           return { done: false, buttons: [] };
         }
+        this.desiredEquip = { itemId, slot: targetBtn };
         const p = this._pulse('start', 3, 12);
         return { done: false, buttons: p ? [p] : [] };
       }
@@ -783,6 +799,9 @@
         const idx = gs.inv.indexOf(itemId);
         if (idx === -1) {
           // Item isn't in inventory; close menu
+          if (this.desiredEquip && this.desiredEquip.itemId === itemId) {
+            this.desiredEquip = null;
+          }
           const p = this._pulse('start', 3, 12);
           return { done: true, button: null, buttons: p ? [p] : [] };
         }
@@ -899,7 +918,7 @@
         for (let tx = 0; tx < 10; tx += 1) {
           const tileId = gs.tiles[ty * 10 + tx];
           const phys = this._getTilePhysics(gs, tileId);
-          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false)) continue;
+          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false, false, false, false, gs.crystalSwitch)) continue;
           const path = this._findPath(gs, tx, ty, { allowBush });
           if (!path) continue;
           const lanePenalty = preferredLane !== undefined ? Math.abs(tx - preferredLane) * 3 : 0;
@@ -914,7 +933,7 @@
         for (let ty = 0; ty < 8; ty += 1) {
           const tileId = gs.tiles[ty * 10 + tx];
           const phys = this._getTilePhysics(gs, tileId);
-          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false)) continue;
+          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false, false, false, false, gs.crystalSwitch)) continue;
           const path = this._findPath(gs, tx, ty, { allowBush });
           if (!path) continue;
           const lanePenalty = preferredLane !== undefined ? Math.abs(ty - preferredLane) * 3 : 0;
@@ -1025,7 +1044,7 @@
         for (let tx = 0; tx < 10; tx += 1) {
           const tid = gs.tiles[ty * 10 + tx];
           const phys = this._getTilePhysics(gs, tid);
-          if (tid === 0xbe || tid === 0xbf || phys === 0x03 || phys === 0x02) return { tx, ty };
+          if (tid === 0xbe || tid === 0xbf || tid === 0xcb || phys === 0x03 || phys === 0x02) return { tx, ty };
         }
       }
       return null;
@@ -1103,7 +1122,8 @@
             gs.smallKeys > 0,
             gs.hasBossKey > 0,
             navOpts.allowKeyBlock,
-            navOpts.allowPitJump
+            navOpts.allowPitJump,
+            gs.crystalSwitch
           )
         ) {
           return;
@@ -1134,8 +1154,8 @@
         const t4 = gs.tiles[ty * 10 + 4];
         const t5 = gs.tiles[ty * 10 + 5];
         const twoWide =
-          isTileWalkable(this._getTilePhysics(gs, t4), t4, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump) &&
-          isTileWalkable(this._getTilePhysics(gs, t5), t5, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump);
+          isTileWalkable(this._getTilePhysics(gs, t4), t4, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump, gs.crystalSwitch) &&
+          isTileWalkable(this._getTilePhysics(gs, t5), t5, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump, gs.crystalSwitch);
         if (twoWide) {
           const centerX = 80;
           const atEdge = dir === 'north' ? gs.linkTy <= 1 : gs.linkTy >= 6;
@@ -1149,8 +1169,8 @@
         const t3 = gs.tiles[3 * 10 + tx];
         const t4 = gs.tiles[4 * 10 + tx];
         const twoTall =
-          isTileWalkable(this._getTilePhysics(gs, t3), t3, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump) &&
-          isTileWalkable(this._getTilePhysics(gs, t4), t4, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump);
+          isTileWalkable(this._getTilePhysics(gs, t3), t3, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump, gs.crystalSwitch) &&
+          isTileWalkable(this._getTilePhysics(gs, t4), t4, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump, gs.crystalSwitch);
         if (twoTall) {
           const centerY = 72;
           const atEdge = dir === 'west' ? gs.linkTx <= 1 : gs.linkTx >= 8;
@@ -1318,7 +1338,7 @@
           if (candTx < 0 || candTx > 9 || candTy < 0 || candTy > 7) continue;
           const tileId = gs.tiles[candTy * 10 + candTx];
           const phys = this._getTilePhysics(gs, tileId);
-          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false)) continue;
+          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false, false, false, false, gs.crystalSwitch)) continue;
           const clear = !gs.entities.some(
             (e) => isHostile(e) && Math.hypot(e.x - (candTx * 16 + 8), e.y - (candTy * 16 + 16)) < 22
           );
@@ -1501,6 +1521,10 @@
 
       // Keep active pulse alive during inventory menus or dialogs
       if (gs.gameplayType === GAMEPLAY.INVENTORY) {
+        if (this.desiredEquip && this._hasItem(gs, this.desiredEquip.itemId)) {
+          const eq = this._ensureEquipped(gs, this.desiredEquip.itemId, this.desiredEquip.slot);
+          return eq.buttons.length ? eq.buttons : (activePulse ? [activePulse] : []);
+        }
         if (this.stage === 'M4_WITCH_POWDER' && gs.hasToadstool > 0 && gs.powderCount === 0) {
           const eq = this._ensureEquipped(gs, ITEM.MAGIC_POWDER, 'b');
           return eq.buttons.length ? eq.buttons : (activePulse ? [activePulse] : []);
@@ -1845,6 +1869,14 @@
       this._recordMilestone('M5_TAIL_KEY', 'Llave de la Cola obtenida', gs);
 
       if ((gs.hasInstrument2 & 0x02) !== 0) {
+        if (gs.isIndoor === 1 && gs.mapId === MAP.BOTTLE_GROTTO) {
+          if (gs.mapRoom === 0x36) {
+            this._setStage('M10_D2_BOTTLE_GROTTO', 'SALIENDO DE D2');
+            return this._handleStallRecovery(gs, this._exitDungeonDoor(gs, 'south', { preferredLane: 4 }));
+          }
+          this._setStage('M10_D2_BOTTLE_GROTTO', 'CARACOLA · SALIENDO D2');
+          return [];
+        }
         if (gs.isIndoor === 0) {
           this._recordMilestone('M10_D2_CLEAR', 'D2 completada (Cuerno de Caracola)', gs);
           this._setStage('M10_D2_CLEAR', 'D2 COMPLETADA · CARACOLA');
