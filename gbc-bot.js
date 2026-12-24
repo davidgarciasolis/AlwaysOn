@@ -22,6 +22,9 @@
     ENT_X: 0xc200,
     ENT_Y: 0xc210,
     ENT_STATUS: 0xc280,
+    ENT_SPEED_X: 0xc240,
+    ENT_SPEED_Y: 0xc250,
+    ENT_PRIVATE_STATE: 0xc2b0,
     ENT_STATE: 0xc290,
     ENT_HP: 0xc360,
     ENT_TYPE: 0xc3a0,
@@ -353,15 +356,24 @@
     for (let i = 0; i < 16; i += 1) {
       const status = rb(ADDR.ENT_STATUS + i);
       if (status !== 0) {
-        entities.push({
+        const type = rb(ADDR.ENT_TYPE + i);
+        const entity = {
           idx: i,
           status,
-          type: rb(ADDR.ENT_TYPE + i),
+          type,
           x: rb(ADDR.ENT_X + i),
           y: rb(ADDR.ENT_Y + i),
           state: rb(ADDR.ENT_STATE + i),
           hp: rb(ADDR.ENT_HP + i),
-        });
+        };
+        if (type === ENTITY.GENIE) {
+          entity.role = rb(ADDR.ENT_PRIVATE_STATE + i);
+        }
+        if (type === ENTITY.HINOX || (type === ENTITY.GENIE && entity.role === 4)) {
+          entity.vx = ((rb(ADDR.ENT_SPEED_X + i) << 24) >> 24) / 16;
+          entity.vy = ((rb(ADDR.ENT_SPEED_Y + i) << 24) >> 24) / 16;
+        }
+        entities.push(entity);
       }
     }
     const roomPos = rb(ADDR.LINK_ROOM_POS);

@@ -2,7 +2,7 @@
 
 Bot 100 % de solo lectura (`readByte` sobre WRAM/HRAM y tablas de colisión de la ROM) + entradas reales de mando (cero trucos ni escrituras en memoria).
 
-## Estado verificado (Fases 1 y 2 completas)
+## Verificación de las Fases 1, 2 y 3A
 
 - **Arranque en frío completo (`M0_WAKE` → `M7_D1_CLEAR`)**: `node scripts/test-bot.js 85000 --target=M7_D1_CLEAR`
   - Resultado: **exit `0`**, **10/10 hitos**, **`41,543` fotogramas (`695.54 s` / `11m 35.5s`)**, **`0` muertes**, `hp=32/32`, `sword=1`, `shield=1`, `powder=25`, `tailKey=1`, `bossKey=1`, Pluma de Roc (`0x0a`), **Violonchelo de la Luna Llena** (`0x39`), regreso limpio a `0xd3`.
@@ -21,7 +21,26 @@ Bot 100 % de solo lectura (`readByte` sobre WRAM/HRAM y tablas de colisión de l
   - Resultado: **exit `0`**, **12/12 hitos**, **`15,748` fotogramas (`263.66 s` / `4m 23.7s`)** desde `m7`, **`0` muertes**, `hp=12`, `bw=1`, entrada limpia a Gruta del Cántaro (`0x01:0x36`).
   - `M8_BOWWOW`: `f=10850` (`181.66 s` desde `m7`) — Cueva de los Moblins (`0x15:0xe2`, Rey Moblin vencido sin daño, BowWow rescatado, `hp=20`).
   - `M9_ENTER_D2`: `f=15748` (`263.66 s` desde `m7`; `bw → m8`: `4,604 f` / `77.08 s`) — entrada a Gruta del Cántaro (`0x01:0x36`, `hp=12`).
-- **Smoke test en Chromium headless (CDP)** en `http://127.0.0.1:8765/?scene=gbc&speed=max`: `gbc-bot.js` y `bot/d1-tail-cave.js` con HTTP `200`, `window.AlwaysOnBot` listo, `0` errores de consola/página (pendiente repetir al cerrar Fase 3 incluyendo `bot/ow-bowwow.js` y `bot/d2-bottle-grotto.js`).
+- **Smoke test en Chromium headless (CDP)** en `http://127.0.0.1:8765/?scene=gbc&speed=max`: `gbc-bot.js` y `bot/d1-tail-cave.js` con HTTP `200`, `window.AlwaysOnBot` listo, `0` errores de consola/página.
+
+## Fase 3B · Gruta del Cántaro
+
+Las dos pruebas por checkpoint alcanzaron `M10_D2_CLEAR` en la sala exterior `0x24`, con **13/13 hitos**, **0 muertes** y **40/40 de vida**.
+
+| Origen | Fotogramas | Tiempo de juego |
+| --- | ---: | ---: |
+| `m8`, entrada a D2 | 23,832 | 399.01 s |
+| `m7`, salida de D1 | 40,628 | 680.22 s |
+
+El arranque en frío con el código final se interrumpió al pausar el desarrollo. Su último hito observado fue `M9_ENTER_D2` en el fotograma 58,049, con 12 de vida. La versión anterior llegó al Genio desde el arranque en frío y murió ante la segunda forma. El código final esquiva esa fase con la Pluma de Roc.
+
+Chromium headless cargó el núcleo y los tres capítulos de D1, BowWow y D2 con HTTP 200 y `window.AlwaysOnBot` disponible. La prueba registró 0 errores de página o consola y se hizo antes de los últimos ajustes de combate.
+
+## Fase 4 · Avance local
+
+- El borrador devolvió a BowWow desde `m9` en 6,068 fotogramas, con 0 muertes. El resultado se guardó en `m9-bowwow`.
+- Desde `m9-bowwow` ganó el muñeco Yoshi en 5,998 fotogramas, con 0 muertes y 40/40 de vida. El resultado se guardó en `m9-yoshi`.
+- El borrador intercambió el muñeco por el lazo y el lazo por comida para perro. La última prueba hacia Sale murió en `0xe2`. El borrador y su runner están en `roms/.checkpoints/d3-draft/`, fuera del código que carga la aplicación.
 
 ## Checkpoints locales (ignorados por Git en `roms/.checkpoints/`)
 
@@ -30,10 +49,13 @@ Bot 100 % de solo lectura (`readByte` sobre WRAM/HRAM y tablas de colisión de l
 - `bw.state` (`84,257 B`) — tras rescatar a BowWow (`M8_BOWWOW`, `0x15:0xe2`, `10,850 f` desde `m7`, `hp=20`).
 - `m8.state` (`84,257 B`) — justo al entrar en Gruta del Cántaro (`M9_ENTER_D2`, `0x01:0x36`, `15,748 f` desde `m7`, `hp=12`).
 
+- `m9.state` — `M10_D2_CLEAR`, exterior de Gruta del Cántaro, 40/40 de vida.
+- `m9-bowwow.state` y `m9-yoshi.state` — pruebas del borrador de D3.
+
 ## Hoja de ruta
 
 - **Fase 3A (completa)**: `M8_BOWWOW` (cueva de los Moblins + rescate de BowWow) → `M9_ENTER_D2` (Pantano de Goponga + entrada a Gruta del Cántaro).
-- **Fase 3B (siguiente)**: `M10_D2_CLEAR` — `bot/d2-bottle-grotto.js` (Brazalete de Poder, puzle Pols Voice/Keese/Stalfos, Llave Pesadilla, Hinox, Genie, Cuerno de Caracola).
+- **Fase 3B (verificada desde checkpoints)**: `M10_D2_CLEAR` — `bot/d2-bottle-grotto.js` (Brazalete de Poder, puzle Pols Voice/Keese/Stalfos, Llave Pesadilla, Hinox, Genie, Cuerno de Caracola).
 - **Fase 4**: `M11_SLIME_KEY` → `M12_ENTER_D3` → `M13_D3_CLEAR` (Caverna de las Llaves).
 
 ## Comandos para reanudar verificación
@@ -50,5 +72,7 @@ node scripts/test-bot.js 15000 --from=m7 --target=M8_BOWWOW --save-checkpoint=bw
 node scripts/test-bot.js 25000 --from=m7 --target=M9_ENTER_D2 --save-checkpoint=m8
 
 # Probar Fase 3B desde m8
-node scripts/test-bot.js 35000 --from=m8 --target=M10_D2_CLEAR --save-checkpoint=m9 --dump-rooms --verbose
+node scripts/test-bot.js 28000 --from=m8 --target=M10_D2_CLEAR --expect-milestones=13 --save-checkpoint=m9
+node scripts/test-bot.js 48000 --from=m7 --target=M10_D2_CLEAR --expect-milestones=13
+node scripts/test-bot.js 115000 --target=M10_D2_CLEAR --expect-milestones=13
 ```

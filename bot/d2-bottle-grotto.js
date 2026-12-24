@@ -6,6 +6,66 @@
   const { ITEM, ENTITY } = Bot;
   const OPP_DIR = { up: 'down', down: 'up', left: 'right', right: 'left' };
   const LINK_DIR_OPP = ['left', 'right', 'down', 'up']; // linkDir: 0=right, 1=left, 2=up, 3=down
+  const GENIE_BOTTLE = 0;
+  const GENIE_BODY = 1;
+  const GENIE_FIREBALL = 4;
+
+  function sidestepHinox(gs, hinox) {
+    // The grab checks both axes, so prefer the route with the widest gap on either axis.
+    const moves = [
+      ['left'], ['right'], ['up'], ['down'],
+      ['left', 'up'], ['left', 'down'], ['right', 'up'], ['right', 'down'],
+    ];
+    let best = [];
+    let bestClearance = -Infinity;
+    for (const buttons of moves) {
+      const dx = +buttons.includes('right') - +buttons.includes('left');
+      const dy = +buttons.includes('down') - +buttons.includes('up');
+      let clearance = Infinity;
+      for (let t = 4; t <= 28; t += 4) {
+        const x = Math.max(30, Math.min(130, gs.linkX + dx * t));
+        const y = Math.max(36, Math.min(96, gs.linkY + dy * t));
+        const hx = Math.max(22, Math.min(138, hinox.x + hinox.vx * t));
+        const hy = Math.max(26, Math.min(116, hinox.y + hinox.vy * t));
+        clearance = Math.min(clearance, Math.max(Math.abs(x - hx), Math.abs(y - hy)));
+      }
+      if (clearance > bestClearance) {
+        bestClearance = clearance;
+        best = buttons;
+      }
+    }
+    return best;
+  }
+
+  function dodgeGenieFireball(gs, margin = 17) {
+    const fireballs = gs.entities.filter((e) => e.type === ENTITY.GENIE && e.role === GENIE_FIREBALL &&
+      Math.hypot(e.x - gs.linkX, e.y - gs.linkY) < 44);
+    if (!fireballs.length) return null;
+
+    const clearance = (dx, dy) => {
+      let closest = Infinity;
+      for (const fireball of fireballs) {
+        for (let t = 3; t <= 15; t += 3) {
+          const x = Math.max(19, Math.min(140, gs.linkX + dx * t));
+          const y = Math.max(28, Math.min(118, gs.linkY + dy * t));
+          closest = Math.min(closest, Math.hypot(x - fireball.x - fireball.vx * t, y - fireball.y - fireball.vy * t));
+        }
+      }
+      return closest;
+    };
+    if (clearance(0, 0) >= margin) return null;
+    const moves = [['left', -1.25, 0], ['right', 1.25, 0], ['up', 0, -1.25], ['down', 0, 1.25]];
+    let best = null;
+    let bestClearance = 0;
+    for (const [dir, dx, dy] of moves) {
+      const score = clearance(dx, dy);
+      if (score > bestClearance) {
+        best = dir;
+        bestClearance = score;
+      }
+    }
+    return best;
+  }
 
   function roomStatus(gs, room) {
     return gs.d2Status ? gs.d2Status[room - 0x20] : 0;
@@ -59,6 +119,13 @@
 
     const inst = bot._findEntity(gs, ENTITY.INSTRUMENT);
     if (inst) {
+      const dx = inst.x - gs.linkX;
+      const dy = inst.y - gs.linkY;
+      if (Math.abs(dx) <= 16 && Math.abs(dy) <= 16) {
+        if (Math.abs(dx) > 2) return [dx < 0 ? 'left' : 'right'];
+        if (Math.abs(dy) > 2) return [dy < 0 ? 'up' : 'down'];
+        return [];
+      }
       return nav(Math.max(0, Math.min(9, Math.floor(inst.x / 16))), Math.max(0, Math.min(7, Math.floor(Math.max(0, inst.y - 8) / 16))));
     }
     const hc = bot._findEntity(gs, ENTITY.HEART_CONTAINER);
@@ -359,31 +426,34 @@
       return withJump(['left']);
     }
     if (gs.mapRoom === 0x3a) {
-      // Wait! In 0x3a Link walks straight across y=64 on top of the gap (3..4,4) because of an invisible floor/platform?
-      // At y=4: 6d 62 6d 04 04 6d 6d 6d 62 6d -> 0x04 at (3,4),(4,4) was actually SOLID? Wait: check ent=0xa5@(56,80) — is 0xa5 holding him up or is y=64 a pit?
-      // No! Look at task-1818: f=15426 (82,64) -> f=15432 (76,64) -> f=15438 (70,64) -> f=15444 (64,64) -> f=15450 (60,64) STAYED at y=64!
-      // That means entity 0xa5@(56,80) IS a platform at y=64? NO! `63` is the ladder! `0x04` IS air — WAIT: check what `0x6d` phys is, AND check entity 0xa5 at (56,80) — it's a SOLID moving/falling weight block at (3,5)?
-      // Actually in task-1807 link reached (51,64) (tile (3,3)) hitting (2,3)=0x6c, which means `0xa5` at (56,80) has top y=64 (`80-16=64`) and width 16..24!
-      // Wait: if Link is at (51,64) ON TOP of 0xa5 (or a block?), jumping? No, `0x6c` is solid at y=48..63 — Link CANNOT pass `(2,3)` at y=64!
-      // He must go **UNDER** `(2,3)` (`y=96..112`) or **OVER** `(2,3)` (`y<=47`)! Wait: `(2,2)=6d`, `(2,3)=6c`, `(2,4)=6d`, `(2,5)=04`, `(2,6)=04`!
-      // SO THE ONLY EXIT LEFT IS `(2,5..6)` (`y=80..112`)! Link has to drop DOWN off `0xa5` (`(3..4,4)` is blocked ONLY by `0xa5`!).
+      const platform = bot._findEntity(gs, 0xa5);
+      const pot = bot._findEntity(gs, 0xd6);
+      const bracelet = bot._itemButton(gs, ITEM.BRACELET);
+
       if (gs.linkX <= 30) {
         if (gs.linkX < 21) return ['right'];
         if (gs.linkX > 27) return ['left'];
         return ['up'];
       }
-      // Upper path (y <= 70): walk left to x=72 (just off (5,4) ledge); wait if 0xa5 is standing right under (3..4,4), wait right on x=66..74 until falling through?
-      // Actually we can check `0xa5` or just walk LEFT to x=70,Wait — in task-1818 Link walked smoothly across (76,64)->(64,64) onto (51,64)!!
-      // Let's probe 0x3a from a quick script to see why y stayed 64 (0xa5 is a static solid brick at y=64..80? Or a Thwomp/block? Wait — `y=4` in ROM dump `steps/1159` had `04` at `(3,4),(4,4)`!).
-      if (gs.linkY <= 70) {
-        return ['left'];
+
+      if (gs.carrying > 1 || (gs.carrying === 1 && gs.linkBlocked !== 0)) return [];
+      if (gs.carrying === 0 && pot) {
+        if (gs.linkBlocked === 1 && gs.linkAnim >= 54 && gs.linkAnim <= 61) {
+          return [LINK_DIR_OPP[gs.linkDir], bracelet];
+        }
+        if (gs.linkX < pot.x + 12) return ['right'];
+        if (gs.linkX > pot.x + 16) return ['left'];
+        return ['left', bracelet];
       }
-      if (gs.linkX >= 110) {
+
+      // Climb with the pot, then stay on the platform until it clears the wall below.
+      if (gs.linkY > 64 && gs.linkX >= 100) {
         if (gs.linkX < 133) return ['right'];
         if (gs.linkX > 139) return ['left'];
         return ['up'];
       }
-      return withJump(['left']);
+      if (gs.linkY >= 86 || !platform || gs.linkX > platform.x + 2) return ['left'];
+      return [];
     }
     if (gs.mapRoom === 0x3c) {
       if (gs.linkX <= 30 && gs.linkY > 98) {
@@ -487,6 +557,9 @@
       bot._ssJumpHold = 0;
       bot._ssJumpCool = 0;
       bot._ssPiranhaSeenUp = false;
+      bot._geniePatrol = 'right';
+      bot._hinoxDodge = null;
+      bot._hinoxLowHealth = r === 0x28 && bot._conserveD2Health && gs.health <= 16;
     }
 
     // Immediate safe pickups (never try to walk under unlifted 0x20 pots)
@@ -494,7 +567,8 @@
     if (pickup) return bot._handleStallRecovery(gs, pickup);
 
     if (gs.isSideScroll) {
-      const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
+      const itemB = r === 0x3a ? ITEM.BRACELET : ITEM.ROCS_FEATHER;
+      const eq = equipPair(bot, gs, ITEM.SWORD, itemB);
       if (eq) return eq;
       return handleSideScrollD2(bot, gs);
     }
@@ -661,10 +735,19 @@
       if (hinox) {
         const swordBtn = bot._itemButton(gs, ITEM.SWORD) || 'a';
         const featherBtn = bot._itemButton(gs, ITEM.ROCS_FEATHER);
-        const bomb = gs.entities.find((e) => e.type === 0x02 && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) < 28);
+        const bombRange = bot._hinoxLowHealth ? 34 : 28;
+        const bomb = gs.entities.find((e) => e.type === 0x02 && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) < bombRange);
         if (bomb) {
           const awayX = gs.linkX >= bomb.x ? 'right' : 'left';
           const awayY = gs.linkY >= bomb.y ? 'down' : 'up';
+          if (bot._hinoxLowHealth) {
+            const canMoveX = awayX === 'right' ? gs.linkX < 125 : gs.linkX > 35;
+            const canMoveY = awayY === 'down' ? gs.linkY < 96 : gs.linkY > 36;
+            if (canMoveX && canMoveY) return [awayX, awayY];
+            if (canMoveX) return [awayX];
+            if (canMoveY) return [awayY];
+            return [gs.linkX > 80 ? 'left' : 'right'];
+          }
           const out = Math.abs(gs.linkX - bomb.x) >= Math.abs(gs.linkY - bomb.y) ? [awayX] : [awayY];
           if (featherBtn && gs.linkZ === 0) out.push(featherBtn);
           return out;
@@ -672,6 +755,21 @@
         const dx = hinox.x - gs.linkX;
         const dy = hinox.y - gs.linkY;
         const dist = Math.hypot(dx, dy);
+        if (bot._hinoxLowHealth && hinox.state === 3) {
+          bot._hinoxDodge ??= sidestepHinox(gs, hinox);
+          return bot._hinoxDodge;
+        }
+        bot._hinoxDodge = null;
+        if (bot._hinoxLowHealth && hinox.state === 2) {
+          if (dist >= 70) return [];
+          const awayX = dx > 0 ? 'left' : 'right';
+          const awayY = dy > 0 ? 'up' : 'down';
+          const canMoveX = dx > 0 ? gs.linkX > 30 : gs.linkX < 130;
+          const canMoveY = dy > 0 ? gs.linkY > 36 : gs.linkY < 96;
+          if (canMoveX && canMoveY) return [awayX, awayY];
+          if (canMoveX) return [awayX];
+          return canMoveY ? [awayY] : [];
+        }
         if (dist < 18) {
           const perp = Math.abs(dx) >= Math.abs(dy) ? (gs.linkY >= 72 ? 'up' : 'down') : (gs.linkX >= 80 ? 'left' : 'right');
           const slash = bot._pulse(swordBtn, 3, 9);
@@ -1040,65 +1138,84 @@
       return [];
     }
 
-    // 0x2d: Boss Door North (4,0) -> 0x2b
+    // Cross the pit from the staircase to the two-tile boss doorway.
     if (r === 0x2d) {
       const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
       if (eq) return eq;
-      return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 4, allowPitJump: true }));
+      if (gs.linkX > 120) return ['left'];
+      if (gs.linkX > 108 && gs.linkY < 112) return ['down'];
+      if (gs.linkX > 82) return ['left'];
+      const feather = bot._itemButton(gs, ITEM.ROCS_FEATHER);
+      if (gs.linkZ === 0 && (gs.linkY >= 103 && gs.linkY <= 107 ||
+        gs.linkY >= 55 && gs.linkY <= 59)) return ['up', feather];
+      return ['up'];
     }
 
     // 0x2b: Genie boss (0x5c) -> West to 0x2a
     if (r === 0x2b) {
-      const genie = bot._findEntity(gs, ENTITY.GENIE);
+      const genie = gs.entities.find((e) => e.type === ENTITY.GENIE && e.role <= GENIE_BODY);
       if (genie) {
-        const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.BRACELET);
+        const bottle = genie.role === GENIE_BOTTLE;
+        const eq = equipPair(bot, gs, ITEM.SWORD, bottle ? ITEM.BRACELET : ITEM.ROCS_FEATHER);
         if (eq) return eq;
-        const swordBtn = bot._itemButton(gs, ITEM.SWORD) || 'a';
-        const braceletBtn = bot._itemButton(gs, ITEM.BRACELET) || 'b';
-        if (gs.carrying > 1 || (gs.carrying === 1 && gs.linkBlocked !== 0)) {
-          bot._d2Pull = null;
+        const swordBtn = bot._itemButton(gs, ITEM.SWORD);
+        const braceletBtn = bot._itemButton(gs, ITEM.BRACELET);
+        if (gs.carrying > 1 || (gs.carrying === 1 && gs.linkBlocked !== 0)) return [];
+        if (gs.carrying === 1) {
+          const wall = gs.linkX < 80 ? 'left' : 'right';
+          const p = bot._pulse(braceletBtn, 4, 12);
+          return p ? [wall, p] : [wall];
+        }
+
+        if (genie.status === 6) return [];
+        const dodge = dodgeGenieFireball(gs, bottle ? 17 : 26);
+        if (dodge) {
+          if (!bottle && gs.linkZ === 0) return [dodge, bot._itemButton(gs, ITEM.ROCS_FEATHER)];
+          return [dodge];
+        }
+
+        // Patrol against the first volley and leave room to sidestep the final form.
+        if (!bottle && genie.state !== 4) {
+          if (gs.linkY > 102) return ['up'];
+          if (gs.linkY < 96) return ['down'];
+          if (gs.linkX < 73) return ['right'];
+          if (gs.linkX > 87) return ['left'];
           return [];
         }
-        if (gs.carrying === 1) {
-          bot._d2Pull = null;
-          const p = bot._pulse(braceletBtn, 4, 12);
-          return p ? ['up', p] : ['up'];
+        if (bottle && genie.state <= 1) {
+          if (gs.linkY > 108) return ['up'];
+          if (gs.linkY < 105) return ['down'];
+          if (gs.linkX >= 134) bot._geniePatrol = 'left';
+          if (gs.linkX <= 26) bot._geniePatrol = 'right';
+          return [bot._geniePatrol];
         }
-        if (bot._d2Pull && bot._d2Pull.room === gs.mapRoom && bot.frame < bot._d2Pull.until && gs.linkBlocked === 1) {
-          return [bot._d2Pull.dir, braceletBtn];
-        }
-        if (gs.linkBlocked === 1 && gs.linkAnim >= 54 && gs.linkAnim <= 61) {
-          const pullDir = LINK_DIR_OPP[gs.linkDir] || 'down';
-          bot._d2Pull = { room: gs.mapRoom, dir: pullDir, until: bot.frame + 16 };
-          return [pullDir, braceletBtn];
-        }
-        bot._d2Pull = null;
-        const fb = gs.entities.find(
-          (e) => e.type === ENTITY.FIREBALL && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) < 28
-        );
-        if (fb) {
-          const awayX = gs.linkX >= fb.x ? 'right' : 'left';
-          const awayY = gs.linkY >= fb.y ? 'down' : 'up';
-          return Math.abs(gs.linkX - fb.x) >= Math.abs(gs.linkY - fb.y) ? [awayX] : [awayY];
-        }
+
         const dx = genie.x - gs.linkX;
         const dy = genie.y - gs.linkY;
         const dist = Math.hypot(dx, dy);
         const face = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-        if (genie.state >= 3 && dist <= 20) {
-          return [face, braceletBtn];
-        }
-        if (dist <= 26) {
-          const slash = bot._pulse(swordBtn, 3, 9);
+        if (dist <= 36) {
+          if (bottle && genie.state === 2) {
+            if (Math.abs(dx) > 15 || Math.abs(dy) > 15) return [face];
+            const p = bot._pulse(braceletBtn, 1, 3);
+            return p ? [face, p] : [face];
+          }
+          if (dist > 29) return [face];
+          const slash = bot._pulse(swordBtn, 3, 10);
           return slash ? [face, slash] : [face];
         }
         const gtx = Math.max(1, Math.min(8, Math.floor(genie.x / 16)));
         const gty = Math.max(1, Math.min(6, Math.floor(Math.max(0, genie.y - 8) / 16)));
-        return bot._handleStallRecovery(gs, bot._navigateToTile(gs, gtx, gty, { avoidEntities: false, noSlash: true }));
+        return bot._navigateToTile(gs, gtx, gty, { avoidEntities: false, noSlash: true });
       }
+      // The bottle disappears briefly before the final form enters.
+      if (gs.entities.some((e) => e.type === ENTITY.GENIE)) return [];
       const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
       if (eq) return eq;
-      return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 4 }));
+      if (gs.linkX > 30) return bot._navigateToTile(gs, 1, 4, { avoidEntities: false, noSlash: true });
+      if (gs.linkY < 78) return ['down'];
+      if (gs.linkY > 82) return ['up'];
+      return ['left'];
     }
 
     // 0x2a: Conch Horn (handled by grabSafePickup)

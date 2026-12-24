@@ -4,6 +4,7 @@
   const Bot = global.AlwaysOnBot;
   if (!Bot || typeof Bot.registerChapter !== 'function') return;
   const { ITEM, ENTITY, MAP } = Bot;
+  const GIANT_GOPONGA_FLOWER = 0x7c;
 
   const ROUTE_M8_MOBLIN_CAVE = [
     { room: 0xd3, dir: 'west', tx: 0, ty: 6, next: 0xd2 },
@@ -192,6 +193,22 @@
     }
 
     // Phase B: Lead BowWow west around the rocks into Goponga Swamp (0x24) and enter Bottle Grotto
+    if (gs.mapRoom === 0x23 && gs.health <= 8) {
+      bot._conserveD2Health = true;
+      if (bot._findEntity(gs, GIANT_GOPONGA_FLOWER)) {
+        // Bring BowWow within reach of the giant flower from the upper bank.
+        if (gs.linkX < 49) return ['right'];
+        if (gs.linkY > 50) return ['up'];
+        if (gs.linkX < 98) return ['right'];
+        return [];
+      }
+      const heart = bot._findEntity(gs, ENTITY.HEART);
+      if (heart) {
+        if (Math.abs(heart.x - gs.linkX) > 4) return [heart.x < gs.linkX ? 'left' : 'right'];
+        return [heart.y < gs.linkY ? 'up' : 'down'];
+      }
+    }
+
     if (gs.mapRoom === 0x24) {
       const flowers = gs.entities.filter((e) => e.type === ENTITY.GOPONGA_FLOWER);
       const occupiedByFlower = (tx, ty) =>

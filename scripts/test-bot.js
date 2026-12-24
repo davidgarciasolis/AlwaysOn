@@ -42,6 +42,15 @@ const targetMilestone =
   getArgVal('--target=') || (args.includes('--continue-d1') ? 'M7_D1_CLEAR' : 'M6_ENTER_D1');
 const saveCheckpoint = getArgVal('--save-checkpoint=');
 const fromCheckpoint = getArgVal('--from=');
+const targetRoom = getArgVal('--room=');
+const traceRoom = getArgVal('--trace-room=');
+const expectedMilestones = getArgVal('--expect-milestones=');
+
+function isRoom(gs, room) {
+  const map = gs.isIndoor ? gs.mapId.toString(16) : 'ow';
+  return room && gs.gameplayType === globalThis.AlwaysOnBot.GAMEPLAY.WORLD &&
+    gs.roomTransition === 0 && `${map}:${gs.mapRoom.toString(16)}` === room;
+}
 
 function dumpRoom(gs) {
   const lines = [];
@@ -105,11 +114,30 @@ function dumpRoomWithPhysics(gs, bot) {
   let lastInvOpen = false;
   let stalledRoomFrames = 0;
   let roomFrames = 0;
+  let deaths = 0;
+  let reachedTarget = false;
   const dumpedIndoorRooms = new Set();
   const dumpedOwRooms = new Set();
 
   for (let f = 0; f < maxFrames; f += 1) {
     const gs = bot.tick(runner);
+    if (gs.gameplayType === globalThis.AlwaysOnBot.GAMEPLAY.WORLD && gs.health === 0) {
+      deaths += 1;
+      console.error(`FAIL: Link perdió toda la vida en f=${bot.frame}.`);
+      break;
+    }
+
+    if (isRoom(gs, traceRoom) && f % 6 === 0) {
+      const entities = gs.entities.map((e) =>
+        `${e.type.toString(16)}@(${e.x},${e.y})=${e.status}/${e.state}/${e.hp}:${e.role ?? "-"}`).join(' ');
+      console.log(
+        `TRACE f=${f} link=(${gs.linkX},${gs.linkY}) dir=${gs.linkDir} anim=${gs.linkAnim} blk=${gs.linkBlocked} carry=${gs.carrying} hp=${gs.health} input=${runner.joypadMask} ${entities}`
+      );
+    }
+
+    reachedTarget = targetRoom ? isRoom(gs, targetRoom) : bot.seenMilestones.has(targetMilestone);
+    if (targetRoom && reachedTarget) break;
+
     runner.runFrame();
 
     const roomKey = `${gs.gameplayType}:${gs.isIndoor}:${gs.mapId.toString(16)}:${gs.mapRoom.toString(16)}`;
@@ -190,36 +218,41 @@ function dumpRoomWithPhysics(gs, bot) {
       );
       console.log('Entities:', gs.entities.map((e) => `0x${e.type.toString(16)}@(${e.x},${e.y}) st=${e.status}/${e.state} hp=${e.hp}`).join(', '));
       console.log('Tiles+Phys:\n' + dumpRoomWithPhysics(gs, bot));
-      break;
     }
 
-    if (bot.seenMilestones.has(targetMilestone)) {
-      console.log(`SUCCESS: Target milestone "${targetMilestone}" reached!`);
-      if (saveCheckpoint) {
-        fs.mkdirSync(CHECKPOINT_DIR, { recursive: true });
-        const stateBytes = runner.serializeState();
-        if (!stateBytes) throw new Error('serializeState returned null');
-        const statePath = path.join(CHECKPOINT_DIR, `${saveCheckpoint}.state`);
-        const metaPath = path.join(CHECKPOINT_DIR, `${saveCheckpoint}.json`);
-        fs.writeFileSync(statePath, stateBytes);
-        fs.writeFileSync(
-          metaPath,
-          JSON.stringify(
-            {
-              name: saveCheckpoint,
-              target: targetMilestone,
-              frame: bot.frame,
-              stage: bot.stage,
-              milestones: [...bot.seenMilestones],
-              savedAt: new Date().toISOString(),
-            },
-            null,
-            2
-          )
-        );
-        console.log(`Saved checkpoint "${saveCheckpoint}" -> ${statePath} (${stateBytes.length} bytes)`);
-      }
-      break;
+    if (reachedTarget) break;
+  }
+
+  if (expectedMilestones !== null && bot.milestonesDone !== Number(expectedMilestones)) {
+    console.error(`FAIL: Se esperaban ${expectedMilestones} hitos y se registraron ${bot.milestonesDone}.`);
+    reachedTarget = false;
+  }
+
+  if (reachedTarget && deaths === 0) {
+    console.log(`SUCCESS: Target "${targetRoom || targetMilestone}" reached!`);
+    if (saveCheckpoint) {
+      fs.mkdirSync(CHECKPOINT_DIR, { recursive: true });
+      const stateBytes = runner.serializeState();
+      if (!stateBytes) throw new Error('serializeState returned null');
+      const statePath = path.join(CHECKPOINT_DIR, `${saveCheckpoint}.state`);
+      const metaPath = path.join(CHECKPOINT_DIR, `${saveCheckpoint}.json`);
+      fs.writeFileSync(statePath, stateBytes);
+      fs.writeFileSync(
+        metaPath,
+        JSON.stringify(
+          {
+            name: saveCheckpoint,
+            target: targetRoom || targetMilestone,
+            frame: bot.frame,
+            stage: bot.stage,
+            milestones: [...bot.seenMilestones],
+            savedAt: new Date().toISOString(),
+          },
+          null,
+          2
+        )
+      );
+      console.log(`Saved checkpoint "${saveCheckpoint}" -> ${statePath} (${stateBytes.length} bytes)`);
     }
   }
 
@@ -235,10 +268,12 @@ function dumpRoomWithPhysics(gs, bot) {
     hp: finalGs.health,
     smallKeys: finalGs.smallKeys,
     bossKey: finalGs.hasBossKey,
+    deaths,
+    milestoneCount: bot.milestonesDone,
     milestones: [...bot.seenMilestones],
   });
 
-  if (!bot.seenMilestones.has(targetMilestone)) {
+  if (!reachedTarget || deaths > 0) {
     process.exitCode = 1;
   }
 })().catch((err) => {
