@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#04060d" />
-    <title>AlwaysOn // Terminal Nocturna</title>
+    <title>AlwaysOn // Isla DX Speedrun</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -54,18 +54,6 @@
         </div>
 
         <div class="hud-topbar-right">
-          <time id="clockDisplay" class="hud-clock" datetime="">--:--:--</time>
-
-          <button
-            id="pinClockBtn"
-            class="hud-btn hud-btn-sm"
-            type="button"
-            aria-pressed="false"
-            title="Fijar reloj y temporizador en pantalla (C)"
-          >
-            RELOJ
-          </button>
-
           <button
             id="fullscreenBtn"
             class="hud-btn hud-btn-sm"
@@ -77,11 +65,6 @@
           </button>
         </div>
       </header>
-
-      <section class="hud-center" aria-live="off">
-        <div id="timerDisplay" class="hud-timer">00:00:00</div>
-        <p id="timerSub" class="hud-sub">&gt; EN ESPERA · PULSA ESPACIO</p>
-      </section>
 
       <div class="hud-bottom">
         <nav class="hud-dock" aria-label="Controles de AlwaysOn">
@@ -99,7 +82,7 @@
 
             <span class="dock-sep" aria-hidden="true"></span>
 
-            <div id="timerPresets" class="seg-group" role="group" aria-label="Temporizador">
+            <div id="timerPresets" class="seg-group" role="group" aria-label="Apagado automático">
               <button class="seg-btn is-active" type="button" data-minutes="" aria-pressed="true" title="Sin límite">∞</button>
               <button class="seg-btn" type="button" data-minutes="15" aria-pressed="false">15m</button>
               <button class="seg-btn" type="button" data-minutes="30" aria-pressed="false">30m</button>
@@ -107,11 +90,13 @@
               <button class="seg-btn" type="button" data-minutes="120" aria-pressed="false">2h</button>
               <button class="seg-btn" type="button" data-minutes="240" aria-pressed="false">4h</button>
             </div>
+
+            <span id="countdownBadge" class="countdown-chip" hidden>00:00:00</span>
           </div>
 
           <div class="dock-group dock-center">
             <div id="sceneSelector" class="seg-group" role="group" aria-label="Escena de fondo">
-              <button class="seg-btn is-active" type="button" data-scene="island" aria-pressed="true" title="Gameplay estilo Link's Awakening (1)">Isla DX</button>
+              <button class="seg-btn is-active" type="button" data-scene="island" aria-pressed="true" title="Speedrun estilo Link's Awakening DX (1)">Isla DX</button>
               <button class="seg-btn" type="button" data-scene="rain" aria-pressed="false" title="Lluvia neón (2)">Lluvia</button>
               <button class="seg-btn" type="button" data-scene="ripples" aria-pressed="false" title="Ondas en agua (3)">Ondas</button>
               <button class="seg-btn" type="button" data-scene="window" aria-pressed="false" title="Cristal con lluvia y bokeh (4)">Cristal</button>
@@ -138,13 +123,11 @@
         <footer class="hud-shortcuts" aria-label="Atajos de teclado">
           <span><kbd>[ESPACIO]</kbd> PLAY/PAUSA</span>
           <span class="sep" aria-hidden="true">·</span>
-          <span><kbd>[↑↓←→ / Z]</kbd> JUGAR</span>
+          <span><kbd>[↑↓←→ / Z / SHIFT]</kbd> JUGAR</span>
           <span class="sep" aria-hidden="true">·</span>
           <span><kbd>[P]</kbd> PIP</span>
           <span class="sep" aria-hidden="true">·</span>
           <span><kbd>[1-5]</kbd> ESCENA</span>
-          <span class="sep" aria-hidden="true">·</span>
-          <span><kbd>[C]</kbd> FIJAR RELOJ</span>
           <span class="sep" aria-hidden="true">·</span>
           <span><kbd>[F]</kbd> PANTALLA</span>
         </footer>

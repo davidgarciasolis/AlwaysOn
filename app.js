@@ -17,7 +17,6 @@
     nightsky: 'Cielo nocturno',
   };
   const STORAGE_SCENE_KEY = 'alwayson.scene.v2';
-  const STORAGE_PIN_CLOCK_KEY = 'alwayson.pinClock';
   const HUD_IDLE_MS = 2800;
 
   // ---------------------------------------------------------------------------
@@ -29,13 +28,6 @@
     const minutes = Math.floor((safeSec % 3600) / 60);
     const seconds = safeSec % 60;
     return [hours, minutes, seconds].map((n) => String(n).padStart(2, '0')).join(':');
-  }
-
-  function formatClock(date, withSeconds) {
-    const hh = String(date.getHours()).padStart(2, '0');
-    const mm = String(date.getMinutes()).padStart(2, '0');
-    if (!withSeconds) return `${hh}:${mm}`;
-    return `${hh}:${mm}:${String(date.getSeconds()).padStart(2, '0')}`;
   }
 
   function mulberry32(seed) {
@@ -82,8 +74,13 @@
     return 'island';
   }
 
-  function loadInitialPinClock() {
-    return readStorage(STORAGE_PIN_CLOCK_KEY) === 'true';
+  function loadInitialRoomParam() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('room');
+    } catch (_) {
+      return null;
+    }
   }
 
   function lerp(a, b, t) {
@@ -134,7 +131,10 @@
 
       this.island =
         window.AlwaysOnIsland && typeof window.AlwaysOnIsland.IslandWorld === 'function'
-          ? new window.AlwaysOnIsland.IslandWorld({ compact: this.compact })
+          ? new window.AlwaysOnIsland.IslandWorld({
+              compact: this.compact,
+              initialRoom: options.initialRoom || null,
+            })
           : null;
 
       this.seedDynamicPools();
@@ -1121,11 +1121,8 @@
     engineBadge: document.getElementById('engineBadge'),
     engineText: document.getElementById('engineText'),
     localHint: document.getElementById('localHint'),
-    clockDisplay: document.getElementById('clockDisplay'),
-    pinClockBtn: document.getElementById('pinClockBtn'),
     fullscreenBtn: document.getElementById('fullscreenBtn'),
-    timerDisplay: document.getElementById('timerDisplay'),
-    timerSub: document.getElementById('timerSub'),
+    countdownBadge: document.getElementById('countdownBadge'),
     powerBtn: document.getElementById('powerBtn'),
     powerIcon: document.getElementById('powerIcon'),
     powerLabel: document.getElementById('powerLabel'),
@@ -1160,9 +1157,7 @@
   const state = {
     isAwake: false,
     scene: loadInitialScene(),
-    pinClock: loadInitialPinClock(),
     presetMinutes: null,
-    elapsedMs: 0,
     remainingMs: 0,
     lastTickAt: Date.now(),
     isVideoPip: false,
@@ -1189,6 +1184,7 @@
     compact: false,
     scene: state.scene,
     isAwake: false,
+    initialRoom: loadInitialRoomParam(),
   });
 
   const pipRenderer = new SceneRenderer({
@@ -1246,57 +1242,25 @@
     scheduleHudHide(tempHoldMs);
   }
 
-  function setPinClock(enabled) {
-    state.pinClock = Boolean(enabled);
-    dom.body.classList.toggle('pin-clock', state.pinClock);
-    dom.pinClockBtn.setAttribute('aria-pressed', state.pinClock ? 'true' : 'false');
-    writeStorage(STORAGE_PIN_CLOCK_KEY, state.pinClock ? 'true' : 'false');
-  }
-
   // ---------------------------------------------------------------------------
-  // Timer logic (timestamp-based so background throttling never drifts)
+  // Optional auto-stop countdown logic (no visible clock on screen!)
   // ---------------------------------------------------------------------------
   function updateTimerClock(nowMs) {
-    if (state.isAwake) {
+    if (state.isAwake && state.presetMinutes !== null) {
       const delta = Math.max(0, nowMs - state.lastTickAt);
       state.lastTickAt = nowMs;
-      if (state.presetMinutes !== null) {
-        state.remainingMs -= delta;
-        if (state.remainingMs <= 0) {
-          state.remainingMs = state.presetMinutes * 60 * 1000;
-          state.elapsedMs = 0;
-          setAwake(false, { silent: true });
-          revealHud();
-          showToast('TEMPORIZADOR COMPLETADO · BLOQUEO RESTAURADO', 4400);
-          return true;
-        }
-      } else {
-        state.elapsedMs += delta;
+      state.remainingMs -= delta;
+      if (state.remainingMs <= 0) {
+        state.remainingMs = state.presetMinutes * 60 * 1000;
+        setAwake(false, { silent: true });
+        revealHud();
+        showToast('TEMPORIZADOR COMPLETADO · BLOQUEO RESTAURADO', 4400);
+        return true;
       }
     } else {
       state.lastTickAt = nowMs;
     }
     return false;
-  }
-
-  function getDisplayedTimerMs() {
-    if (state.presetMinutes !== null) {
-      return Math.max(0, state.remainingMs);
-    }
-    return Math.max(0, state.elapsedMs);
-  }
-
-  function getTimerSubtitle() {
-    if (!state.isAwake) {
-      if (state.presetMinutes !== null) {
-        const tag = state.presetMinutes >= 60 ? `${state.presetMinutes / 60}H` : `${state.presetMinutes}M`;
-        return `> STANDBY · ${tag} PROGRAMADOS`;
-      }
-      return '> EN ESPERA · PULSA ESPACIO';
-    }
-    return state.presetMinutes !== null
-      ? '> TIEMPO RESTANTE · BLOQUEO OFF'
-      : '> PANTALLA ACTIVA · SIN BLOQUEO';
   }
 
   function getCountdownProgress() {
@@ -1312,8 +1276,6 @@
     state.lastTickAt = Date.now();
     if (state.presetMinutes !== null) {
       state.remainingMs = state.presetMinutes * 60 * 1000;
-    } else if (!state.isAwake) {
-      state.elapsedMs = 0;
     }
 
     const buttons = dom.timerPresets.querySelectorAll('.seg-btn');
@@ -1589,65 +1551,32 @@
     const h = pipRenderer.height;
 
     ctx.save();
-    // Subtle dark scrim for crisp monospaced contrast
-    const scrim = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.08, w * 0.5, h * 0.5, w * 0.72);
-    scrim.addColorStop(0, 'rgba(3, 6, 14, 0.36)');
-    scrim.addColorStop(1, 'rgba(3, 6, 14, 0.74)');
-    ctx.fillStyle = scrim;
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle scanlines on PiP feed
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
-    for (let y = 0; y < h; y += 3) {
-      ctx.fillRect(0, y, w, 1);
-    }
-
-    // Viewfinder brackets
-    drawCornerBrackets(
-      ctx,
-      w,
-      h,
-      12,
-      13,
-      state.isAwake ? 'rgba(0, 240, 255, 0.55)' : 'rgba(255, 174, 66, 0.55)'
-    );
-
+    // Keep PiP completely unobstructed — only subtle corner status tag & bottom laser bar
     const monoFont = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-
-    // Top row: [● ONLINE] / [○ STANDBY] + HH:MM
     const statusText = state.isAwake ? '[● ONLINE]' : '[○ STANDBY]';
     const statusColor = state.isAwake ? '#39ffb6' : '#ffae42';
-    ctx.font = `700 14px ${monoFont}`;
+
+    ctx.fillStyle = 'rgba(4, 8, 16, 0.62)';
+    ctx.fillRect(10, 10, 108, 22);
+    ctx.font = `700 12px ${monoFont}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = statusColor;
-    ctx.fillText(statusText, 30, 32);
+    ctx.fillText(statusText, 18, 21.5);
 
-    ctx.font = `600 16px ${monoFont}`;
-    ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(230, 244, 255, 0.88)';
-    ctx.fillText(formatClock(new Date(), false), w - 30, 32);
-
-    // Center timer readout
-    ctx.font = `700 60px ${monoFont}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = state.isAwake ? '#f0fbff' : 'rgba(255, 224, 180, 0.84)';
-    ctx.fillText(formatDuration(getDisplayedTimerMs()), w * 0.5, h * 0.5);
-
-    const sub = !state.isAwake
-      ? '> STANDBY'
-      : state.presetMinutes !== null
-        ? '> TIEMPO RESTANTE'
-        : `> ${SCENE_LABELS[state.scene].toUpperCase()} · ACTIVO`;
-    ctx.font = `600 14px ${monoFont}`;
-    ctx.fillStyle = state.isAwake ? 'rgba(0, 240, 255, 0.88)' : 'rgba(255, 174, 66, 0.88)';
-    ctx.fillText(sub, w * 0.5, h * 0.72);
+    if (state.presetMinutes !== null) {
+      const cdText = formatDuration(state.remainingMs);
+      ctx.fillStyle = 'rgba(4, 8, 16, 0.62)';
+      ctx.fillRect(w - 92, 10, 82, 22);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#00f0ff';
+      ctx.fillText(cdText, w - 18, 21.5);
+    }
 
     // Bottom neon laser progress bar
-    const barY = h - 5;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-    ctx.fillRect(0, barY, w, 5);
+    const barY = h - 4;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.fillRect(0, barY, w, 4);
 
     const progress = getCountdownProgress();
     if (progress !== null) {
@@ -1655,16 +1584,16 @@
       grad.addColorStop(0, '#00f0ff');
       grad.addColorStop(1, '#39ffb6');
       ctx.fillStyle = state.isAwake ? grad : '#ffae42';
-      ctx.fillRect(0, barY, w * progress, 5);
+      ctx.fillRect(0, barY, w * progress, 4);
     } else if (state.isAwake) {
-      const sweepW = w * 0.32;
+      const sweepW = w * 0.3;
       const offset = ((nowPerfMs * 0.11) % (w + sweepW)) - sweepW;
       const grad = ctx.createLinearGradient(offset, 0, offset + sweepW, 0);
       grad.addColorStop(0, 'rgba(0, 240, 255, 0)');
-      grad.addColorStop(0.5, 'rgba(0, 240, 255, 0.96)');
+      grad.addColorStop(0.5, 'rgba(0, 240, 255, 0.92)');
       grad.addColorStop(1, 'rgba(57, 255, 182, 0)');
       ctx.fillStyle = grad;
-      ctx.fillRect(0, barY, w, 5);
+      ctx.fillRect(0, barY, w, 4);
     }
 
     ctx.restore();
@@ -1787,48 +1716,34 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        font-size: 11px;
+        font-size: 10px;
         font-weight: 700;
         letter-spacing: 0.08em;
       }
       .status {
+        padding: 3px 7px;
+        border-radius: 3px;
+        background: rgba(4, 8, 16, 0.68);
+        border: 1px solid rgba(57, 255, 182, 0.36);
         color: #39ffb6;
       }
       body[data-awake="false"] .status {
+        border-color: rgba(255, 174, 66, 0.42);
         color: #ffae42;
       }
-      .clock {
-        color: rgba(230, 244, 255, 0.85);
-      }
-      .center {
-        text-align: center;
-      }
-      .timer {
-        font-size: 36px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        line-height: 1.05;
-        color: #f0fbff;
-        text-shadow: 0 0 18px rgba(0, 240, 255, 0.3), 0 2px 12px rgba(0, 0, 0, 0.85);
-      }
-      body[data-awake="false"] .timer {
-        color: rgba(255, 224, 180, 0.8);
-      }
-      .sub {
-        margin-top: 4px;
-        font-size: 11px;
-        letter-spacing: 0.12em;
-        color: rgba(0, 240, 255, 0.85);
-      }
-      body[data-awake="false"] .sub {
-        color: rgba(255, 174, 66, 0.85);
+      .countdown {
+        padding: 3px 7px;
+        border-radius: 3px;
+        background: rgba(4, 8, 16, 0.68);
+        border: 1px solid rgba(0, 240, 255, 0.32);
+        color: #00f0ff;
       }
       .actions {
         display: flex;
         align-items: center;
         gap: 6px;
-        opacity: 0.25;
-        transition: opacity 0.24s ease;
+        opacity: 0;
+        transition: opacity 0.22s ease;
       }
       body:hover .actions,
       body:focus-within .actions {
@@ -1923,19 +1838,11 @@
     top.className = 'top';
     const statusText = doc.createElement('span');
     statusText.className = 'status';
-    const clockEl = doc.createElement('time');
-    clockEl.className = 'clock';
+    const countdownEl = doc.createElement('span');
+    countdownEl.className = 'countdown';
+    countdownEl.hidden = true;
     top.appendChild(statusText);
-    top.appendChild(clockEl);
-
-    const center = doc.createElement('div');
-    center.className = 'center';
-    const timerEl = doc.createElement('div');
-    timerEl.className = 'timer';
-    const subEl = doc.createElement('div');
-    subEl.className = 'sub';
-    center.appendChild(timerEl);
-    center.appendChild(subEl);
+    top.appendChild(countdownEl);
 
     const actions = doc.createElement('div');
     actions.className = 'actions';
@@ -1958,7 +1865,6 @@
     actions.appendChild(returnBtn);
 
     hud.appendChild(top);
-    hud.appendChild(center);
     hud.appendChild(actions);
     doc.body.appendChild(hud);
 
@@ -2010,7 +1916,7 @@
       kind,
       renderer,
       rafId: 0,
-      ui: { statusText, clockEl, timerEl, subEl, toggleBtn, sceneBtn, barFill },
+      ui: { statusText, countdownEl, toggleBtn, sceneBtn, barFill },
       removeListeners() {
         toggleBtn.removeEventListener('click', onToggle);
         sceneBtn.removeEventListener('click', onScene);
@@ -2037,13 +1943,12 @@
     try {
       s.win.document.body.setAttribute('data-awake', state.isAwake ? 'true' : 'false');
       s.ui.statusText.textContent = state.isAwake ? '[● ONLINE]' : '[○ STANDBY]';
-      s.ui.clockEl.textContent = formatClock(new Date(), false);
-      s.ui.timerEl.textContent = formatDuration(getDisplayedTimerMs());
-      s.ui.subEl.textContent = state.isAwake
-        ? state.presetMinutes !== null
-          ? '> TIEMPO RESTANTE'
-          : `> ${SCENE_LABELS[state.scene].toUpperCase()} · ACTIVO`
-        : '> STANDBY';
+      if (state.presetMinutes !== null) {
+        s.ui.countdownEl.hidden = false;
+        s.ui.countdownEl.textContent = formatDuration(state.remainingMs);
+      } else {
+        s.ui.countdownEl.hidden = true;
+      }
       s.ui.toggleBtn.textContent = state.isAwake ? 'PAUSAR' : 'ACTIVAR';
       s.ui.sceneBtn.textContent = SCENE_LABELS[state.scene] || 'ESCENA';
       const progress = getCountdownProgress();
@@ -2234,13 +2139,14 @@
     dom.powerIcon.textContent = awake ? '❚❚' : '▶';
     dom.powerLabel.textContent = awake ? 'ACTIVO' : 'ACTIVAR';
 
-    const formatted = formatDuration(getDisplayedTimerMs());
-    dom.timerDisplay.textContent = formatted;
-    dom.timerSub.textContent = getTimerSubtitle();
-
-    const now = new Date();
-    dom.clockDisplay.textContent = formatClock(now, true);
-    dom.clockDisplay.setAttribute('datetime', now.toISOString());
+    if (dom.countdownBadge) {
+      if (state.presetMinutes !== null) {
+        dom.countdownBadge.hidden = false;
+        dom.countdownBadge.textContent = formatDuration(state.remainingMs);
+      } else {
+        dom.countdownBadge.hidden = true;
+      }
+    }
 
     const isPrimaryOpen = hasDocPip
       ? Boolean(state.miniSession && state.miniSession.kind === 'docPip')
@@ -2407,10 +2313,6 @@
 
     dom.pipPrimaryBtn.addEventListener('click', togglePrimaryPip);
     dom.pipVideoBtn.addEventListener('click', toggleVideoPip);
-    dom.pinClockBtn.addEventListener('click', () => {
-      setPinClock(!state.pinClock);
-      showToast(state.pinClock ? 'RELOJ FIJADO EN PANTALLA' : 'RELOJ AUTO-OCULTABLE', 1700);
-    });
     dom.fullscreenBtn.addEventListener('click', toggleFullscreen);
 
     dom.timerPresets.addEventListener('click', (e) => {
@@ -2514,11 +2416,18 @@
           }
           return;
         }
+        if (key === 'shift') {
+          const entered = bgRenderer.island.handleInput('hop');
+          if (entered) {
+            showToast('CONTROL MANUAL · FLECHAS/WASD + Z + SHIFT', 2200);
+          }
+          return;
+        }
         if (key === 'z' || key === 'x' || (key === 'enter' && !(target instanceof HTMLElement && target.closest('button, a')))) {
           e.preventDefault();
           const entered = bgRenderer.island.handleInput('slash');
           if (entered) {
-            showToast('CONTROL MANUAL · FLECHAS/WASD + Z', 2200);
+            showToast('CONTROL MANUAL · FLECHAS/WASD + Z + SHIFT', 2200);
           }
           return;
         }
@@ -2556,10 +2465,6 @@
       } else if (key === 't') {
         e.preventDefault();
         cycleScene();
-      } else if (key === 'c') {
-        e.preventDefault();
-        setPinClock(!state.pinClock);
-        showToast(state.pinClock ? 'RELOJ FIJADO EN PANTALLA' : 'RELOJ AUTO-OCULTABLE', 1700);
       } else if (key === 'f') {
         e.preventDefault();
         toggleFullscreen();
@@ -2609,7 +2514,6 @@
       dom.localHint.hidden = false;
     }
 
-    setPinClock(state.pinClock);
     setScene(state.scene, true);
     bindEvents();
     syncUi();

@@ -9,13 +9,14 @@
   const HUD_H = 16;
   const BUF_W = PLAY_W; // 256
   const BUF_H = PLAY_H + HUD_H; // 144 (exact 16:9)
-  const TRANSITION_SEC = 0.55;
+  const TRANSITION_SEC = 0.28;
   const MANUAL_TIMEOUT_SEC = 6.0;
 
-  const WALKABLE = new Set(['G', 'F', 'P', 'S', 'B', 'D', 'h']);
+  // Walkable / slashable base sets (Z and s handled dynamically by progression)
+  const WALKABLE = new Set(['G', 'F', 'P', 'S', 'B', 'D', 'h', 'f']);
   const SLASHABLE = new Set(['H']);
 
-  // Crisp 3x5 bitmap font for the classic GBC bottom status bar
+  // Crisp 3x5 bitmap font for the GBC bottom status bar
   const FONT_3X5 = {
     '0': ['111', '101', '101', '101', '111'],
     '1': ['010', '110', '010', '010', '111'],
@@ -31,7 +32,7 @@
     B: ['110', '101', '110', '101', '110'],
   };
 
-  // GBC Link's Awakening DX inspired warm sunlit palette
+  // GBC Link's Awakening DX warm sunlit + dungeon palette
   const PAL = {
     ink: '#1d2229',
     grass1: '#6cc83f',
@@ -40,7 +41,6 @@
     grassDark: '#3f8a24',
     path1: '#e6c57a',
     path2: '#cfa95e',
-    pathDark: '#a98443',
     sand1: '#f4dc91',
     sand2: '#e1c271',
     sandDark: '#c7a252',
@@ -62,6 +62,12 @@
     stone1: '#9aa4ad',
     stone2: '#6d7882',
     stoneHi: '#c8d1d8',
+    dunFloor1: '#243a61',
+    dunFloor2: '#1b2c4c',
+    dunFloorHi: '#34507e',
+    dunWall1: '#3d5885',
+    dunWall2: '#25385a',
+    dunWallHi: '#6283b8',
     wood1: '#b97b42',
     wood2: '#8c5527',
     woodHi: '#d99e63',
@@ -74,6 +80,7 @@
     steel: '#d8e4ef',
     steelEdge: '#7d92a6',
     gold: '#f5c23b',
+    goldHi: '#fff08a',
     cream: '#f4ead2',
     heart: '#e63946',
     heartHi: '#ff8a95',
@@ -81,7 +88,7 @@
     rupeeBlue: '#3b9eff',
   };
 
-  // Interconnected 2x2 Koholint-inspired island (all shared edges verified)
+  // Interconnected 3x2 Koholint-inspired Any% speedrun map (all seams verified)
   const ROOMS = {
     '0,0': {
       name: 'ALDEA',
@@ -99,20 +106,14 @@
         E: { target: '1,0', rows: [3, 4] },
         S: { target: '0,1', cols: [6, 7, 8] },
       },
-      landmarks: [
-        { x: 5.5, y: 3.5 },
-        { x: 3.5, y: 2.5 },
-        { x: 12.5, y: 2.5 },
-      ],
       spawnEnemies() {
         return [];
       },
       spawnCritters() {
         return [
-          { type: 'cucco', x: 132, y: 74, homeX: 132, homeY: 74, timer: 0.8, vx: 0, vy: 0, hop: 0, facing: -1 },
-          { type: 'npc', x: 48, y: 76, phase: 0, facing: 1 },
+          { type: 'cucco', x: 132, y: 74, timer: 0.7, vx: 0, vy: 0, hop: 0, facing: -1 },
+          { type: 'npc', x: 48, y: 76, facing: 1 },
           { type: 'butterfly', x: 108, y: 36, baseX: 108, baseY: 36, phase: 0.4, color: '#fff3a1' },
-          { type: 'butterfly', x: 196, y: 82, baseX: 196, baseY: 82, phase: 2.1, color: '#8ef0ff' },
         ];
       },
     },
@@ -132,21 +133,38 @@
         W: { target: '0,0', rows: [3, 4] },
         S: { target: '1,1', cols: [7, 8] },
       },
-      landmarks: [
-        { x: 4.5, y: 2.5 },
-        { x: 11.5, y: 3.5 },
-        { x: 14.2, y: 2.9 },
-      ],
       spawnEnemies() {
-        return [
-          createEnemy('slime', 92, 60),
-          createEnemy('beetle', 142, 46),
-        ];
+        return [createEnemy('slime', 92, 58), createEnemy('beetle', 142, 46)];
       },
       spawnCritters() {
         return [
           { type: 'butterfly', x: 74, y: 40, baseX: 74, baseY: 40, phase: 1.2, color: '#ffa8d8' },
           { type: 'butterfly', x: 222, y: 66, baseX: 222, baseY: 66, phase: 3.5, color: '#fff3a1' },
+        ];
+      },
+    },
+    '2,0': {
+      name: 'CIMA',
+      map: [
+        'KKKKKKKKKKKKKKKK',
+        'KKKKKGGGGGGKKKKK',
+        'KKKGGGGGGGGGGKKK',
+        'KKGGFGGPPGGFGGKK',
+        'KKGFFGPPPPGGFGKK',
+        'KKKGGGPPPPGGGKKK',
+        'KKKKGGPPPPGGKKKK',
+        'KKKKKKGPPGGKKKKK',
+      ],
+      exits: {
+        S: { target: '2,1', cols: [7, 8] },
+      },
+      spawnEnemies() {
+        return [];
+      },
+      spawnCritters() {
+        return [
+          { type: 'seagull', x: 52, y: 22, speed: 16, phase: 0.2 },
+          { type: 'seagull', x: 190, y: 36, speed: 12, phase: 2.1 },
         ];
       },
     },
@@ -166,15 +184,8 @@
         N: { target: '0,0', cols: [6, 7, 8] },
         E: { target: '1,1', rows: [2, 3] },
       },
-      landmarks: [
-        { x: 5.5, y: 5.5 },
-        { x: 11.5, y: 3.5 },
-      ],
       spawnEnemies() {
-        return [
-          createEnemy('crab', 166, 48),
-          createEnemy('crab', 112, 62),
-        ];
+        return [createEnemy('crab', 166, 48), createEnemy('crab', 112, 62)];
       },
       spawnCritters() {
         return [
@@ -184,30 +195,24 @@
       },
     },
     '1,1': {
-      name: 'RUINAS',
+      name: 'PRADERA',
       map: [
         'TTKKKKGPPGGKKKKT',
-        'TFGFFGGPPGIPEGKT',
-        'PPPPPPPPPPPPPGFT',
-        'PPPPPPPPPPPPPHGT',
-        'TFGHHGGGGFGGHGGT',
-        'TGGGNNGFFIGGGIGT',
+        'TFGFFGGPPGGGIIKT',
+        'PPPPPPPPPPPPPPZP',
+        'PPPPPPPPPPPPPPZP',
+        'TFGHHGGGGFGGIIKT',
+        'TGGGNNGFFIGGGGGT',
         'TFFGNNGGGFHGFFHT',
         'TTTTTTTTTTTTTTTT',
       ],
       exits: {
         N: { target: '1,0', cols: [7, 8] },
         W: { target: '0,1', rows: [2, 3] },
+        E: { target: '2,1', rows: [2, 3] },
       },
-      landmarks: [
-        { x: 11.5, y: 2.5 },
-        { x: 7.5, y: 4.5 },
-      ],
       spawnEnemies() {
-        return [
-          createEnemy('slime', 102, 54),
-          createEnemy('guard', 180, 48),
-        ];
+        return [createEnemy('slime', 102, 54), createEnemy('guard', 180, 48)];
       },
       spawnCritters() {
         return [
@@ -216,32 +221,73 @@
         ];
       },
     },
+    '2,1': {
+      name: 'MAZMORRA',
+      map: [
+        'dddddddssddddddd',
+        'ddiffffffffffidd',
+        'fffffffffffffffd',
+        'fffffffffffffffd',
+        'dffffffffffffffd',
+        'dffffffffffffffd',
+        'ddiffffffffffidd',
+        'dddddddddddddddd',
+      ],
+      exits: {
+        W: { target: '1,1', rows: [2, 3] },
+        N: { target: '2,0', cols: [7, 8] },
+      },
+      spawnEnemies() {
+        return [];
+      },
+      spawnCritters() {
+        return [];
+      },
+    },
   };
 
   function createEnemy(type, x, y) {
-    const base = {
+    return {
       type,
       x,
       y,
       vx: 0,
       vy: 0,
-      homeX: x,
-      homeY: y,
-      hp: type === 'guard' ? 3 : type === 'crab' || type === 'beetle' ? 2 : 1,
+      hp: type === 'guard' ? 2 : type === 'crab' || type === 'beetle' ? 2 : 1,
       flash: 0,
       kbX: 0,
       kbY: 0,
       kbTimer: 0,
-      timer: 0.6 + Math.random() * 1.1,
+      timer: 0.6 + Math.random() * 1.0,
       phase: Math.random() * Math.PI * 2,
-      facing: 'down',
       dead: false,
-      shootTimer: 2.2 + Math.random() * 1.8,
+      shootTimer: 2.0 + Math.random() * 1.6,
     };
-    return base;
   }
 
-  // Integer pixel helpers
+  function createBoss() {
+    const segs = [];
+    for (let i = 0; i < 5; i += 1) {
+      segs.push({ x: 162 + i * 8, y: 64 });
+    }
+    return {
+      x: 162,
+      y: 64,
+      angle: 2.4,
+      turnTimer: 0.8,
+      speed: 38,
+      hp: 4,
+      maxHp: 4,
+      flash: 0,
+      hitCooldown: 0,
+      dead: false,
+      dyingTimer: 0,
+      puffIndex: 0,
+      segments: segs,
+      history: Array.from({ length: 40 }, (_, idx) => ({ x: 162 + idx, y: 64 })),
+    };
+  }
+
   function pxRect(ctx, x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
@@ -266,14 +312,6 @@
     }
   }
 
-  function oppositeDir(dir) {
-    if (dir === 'N') return 'S';
-    if (dir === 'S') return 'N';
-    if (dir === 'E') return 'W';
-    if (dir === 'W') return 'E';
-    return null;
-  }
-
   function dirVec(facing) {
     switch (facing) {
       case 'up':
@@ -288,23 +326,41 @@
     }
   }
 
+  // Deterministic room-to-room routing table for the Any% speedrun
+  function nextExitBetween(fromKey, toKey) {
+    if (fromKey === '0,0' && toKey === '0,1') return 'S';
+    if (fromKey === '0,1' && toKey === '1,0') return 'E';
+    if (fromKey === '1,1' && toKey === '1,0') return 'N';
+    if (fromKey === '1,0' && toKey === '2,1') return 'S';
+    if (fromKey === '1,1' && toKey === '2,1') return 'E';
+    if (fromKey === '2,1' && toKey === '2,0') return 'N';
+    // Fallback if manual control moved elsewhere
+    if (fromKey === '0,0') return toKey === '1,0' ? 'E' : 'S';
+    if (fromKey === '0,1') return toKey === '0,0' ? 'N' : 'E';
+    if (fromKey === '1,0') return 'S';
+    if (fromKey === '1,1') return toKey === '0,1' ? 'W' : toKey === '1,0' ? 'N' : 'E';
+    if (fromKey === '2,1') return toKey === '2,0' ? 'N' : 'W';
+    if (fromKey === '2,0') return 'S';
+    return null;
+  }
+
   // ---------------------------------------------------------------------------
-  // Tile renderer (16x16 logical pixel tiles)
+  // Tile renderers (16x16 logical pixel tiles)
   // ---------------------------------------------------------------------------
-  function drawTile(ctx, code, col, row, time) {
+  function drawTile(ctx, code, col, row, time, world) {
     const x = col * TILE;
     const y = row * TILE;
     const hash = (col * 37 + row * 17) & 7;
 
-    // Base ground first for overlay tiles
-    const sandyBase = code === 'M' || code === 'D' || code === 'U';
     if (code === 'S' || code === 'M') {
       drawSandTile(ctx, x, y, hash);
     } else if (code === 'P' || code === 'V') {
       drawPathTile(ctx, x, y, hash);
+    } else if (code === 'f' || code === 'i' || code === 's' || code === 'd') {
+      drawDungeonFloorTile(ctx, x, y, (col + row) % 2 === 0);
     } else if (code === 'W' || code === 'L' || code === 'N' || code === 'U' || code === 'B' || code === 'D') {
       drawWaterTile(ctx, x, y, time, code === 'L' || code === 'N');
-    } else if (!sandyBase) {
+    } else {
       drawGrassTile(ctx, x, y, hash);
     }
 
@@ -349,10 +405,19 @@
         drawCliffRock(ctx, x, y);
         break;
       case 'I':
-        drawPillar(ctx, x, y, row === 1, time);
+        drawPillar(ctx, x, y, row === 1 || row === 4, time);
         break;
-      case 'E':
-        drawDungeonPortal(ctx, x, y, time);
+      case 'Z':
+        drawDungeonGate(ctx, x, y, world.hasKey, time);
+        break;
+      case 'd':
+        drawDungeonWall(ctx, x, y);
+        break;
+      case 'i':
+        drawDungeonTorchPillar(ctx, x, y, time);
+        break;
+      case 's':
+        drawDungeonStairs(ctx, x, y, world.hasInstrument, time);
         break;
       case 'V':
         drawWeathervane(ctx, x, y, time);
@@ -361,7 +426,7 @@
         drawOwlStatue(ctx, x, y);
         break;
       case 'X':
-        drawChest(ctx, x, y);
+        drawChest(ctx, x, y, world.hasKey);
         break;
       case 'N':
         drawPondRim(ctx, x, y, time);
@@ -406,10 +471,73 @@
     pxRect(ctx, x + ((hash * 3 + 5) % 13), y + 7, 1, 1, '#fff3c4');
   }
 
+  function drawDungeonFloorTile(ctx, x, y, alt) {
+    pxRect(ctx, x, y, 16, 16, alt ? PAL.dunFloor1 : PAL.dunFloor2);
+    pxRect(ctx, x, y, 15, 1, PAL.dunFloorHi);
+    pxRect(ctx, x, y, 1, 15, PAL.dunFloorHi);
+    pxRect(ctx, x + 15, y, 1, 16, PAL.ink);
+    pxRect(ctx, x, y + 15, 16, 1, PAL.ink);
+  }
+
+  function drawDungeonWall(ctx, x, y) {
+    pxRect(ctx, x, y, 16, 16, PAL.ink);
+    pxRect(ctx, x + 1, y + 1, 14, 14, PAL.dunWall2);
+    pxRect(ctx, x + 1, y + 1, 14, 6, PAL.dunWall1);
+    pxRect(ctx, x + 2, y + 2, 12, 2, PAL.dunWallHi);
+    pxRect(ctx, x + 7, y + 7, 2, 8, PAL.ink);
+    pxRect(ctx, x + 2, y + 9, 4, 4, PAL.dunWall1);
+    pxRect(ctx, x + 10, y + 9, 4, 4, PAL.dunWall1);
+  }
+
+  function drawDungeonTorchPillar(ctx, x, y, time) {
+    pxRect(ctx, x + 2, y + 12, 12, 4, PAL.ink);
+    pxRect(ctx, x + 3, y + 4, 10, 10, PAL.dunWall1);
+    pxRect(ctx, x + 4, y + 5, 8, 8, PAL.dunWall2);
+    pxRect(ctx, x + 3, y + 3, 10, 2, PAL.dunWallHi);
+    // Flickering pixel flame
+    const fl = Math.sin(time * 16 + x) > 0 ? 1 : 0;
+    pxRect(ctx, x + 5, y + 0, 6, 4, '#ff6d1f');
+    pxRect(ctx, x + 6, y - 1 + fl, 4, 4, '#ffbc38');
+    pxRect(ctx, x + 7, y + 0 + fl, 2, 2, '#fff8a6');
+  }
+
+  function drawDungeonGate(ctx, x, y, unlocked, time) {
+    if (unlocked) {
+      pxRect(ctx, x, y, 16, 16, PAL.path1);
+      const glow = Math.sin(time * 6) > 0 ? '#00f0ff' : '#39ffb6';
+      pxRect(ctx, x + 5, y + 1, 6, 14, '#131d33');
+      pxRect(ctx, x + 6, y + 2, 4, 12, glow);
+      return;
+    }
+    pxRect(ctx, x, y, 16, 16, PAL.ink);
+    pxRect(ctx, x + 1, y + 1, 14, 14, PAL.stone2);
+    // Locked iron bars + gold keyhole
+    for (let i = 0; i < 3; i += 1) {
+      pxRect(ctx, x + 3 + i * 4, y + 2, 2, 12, PAL.stoneHi);
+    }
+    pxRect(ctx, x + 5, y + 5, 6, 6, PAL.gold);
+    pxRect(ctx, x + 7, y + 7, 2, 3, PAL.ink);
+  }
+
+  function drawDungeonStairs(ctx, x, y, unlocked, time) {
+    if (!unlocked) {
+      drawDungeonWall(ctx, x, y);
+      pxRect(ctx, x + 5, y + 5, 6, 6, '#39ffb6');
+      pxRect(ctx, x + 6, y + 6, 4, 4, PAL.ink);
+      return;
+    }
+    // Glowing golden-cyan stairs ascending to Mount Tamaranch
+    pxRect(ctx, x, y, 16, 16, PAL.ink);
+    const pulse = Math.sin(time * 6) > 0 ? PAL.goldHi : '#8ef7ff';
+    for (let i = 0; i < 4; i += 1) {
+      pxRect(ctx, x + 1, y + 1 + i * 3.5, 14, 2.5, i === 0 ? pulse : PAL.stoneHi);
+    }
+  }
+
   function drawWaterTile(ctx, x, y, time, isRiver) {
     const wave = Math.floor(time * 2.5) % 2;
     pxRect(ctx, x, y, 16, 16, PAL.water1);
-    const shift = isRiver ? (Math.floor(time * 12) % 8) : (wave * 2);
+    const shift = isRiver ? Math.floor(time * 12) % 8 : wave * 2;
     if (isRiver) {
       pxRect(ctx, x + 3, y + shift, 2, 4, PAL.water2);
       pxRect(ctx, x + 10, y + ((shift + 5) % 12), 2, 3, PAL.foam);
@@ -472,12 +600,9 @@
   }
 
   function drawTree(ctx, x, y) {
-    // Ground shadow
     pxRect(ctx, x + 2, y + 13, 12, 3, PAL.grassDark);
-    // Trunk
     pxRect(ctx, x + 5, y + 10, 6, 5, PAL.trunk);
     pxRect(ctx, x + 5, y + 10, 2, 5, PAL.trunkDark);
-    // Lush rounded canopy
     pxRect(ctx, x + 2, y + 2, 12, 9, PAL.ink);
     pxRect(ctx, x + 1, y + 4, 14, 7, PAL.ink);
     pxRect(ctx, x + 3, y + 1, 10, 2, PAL.ink);
@@ -491,11 +616,9 @@
   function drawPalm(ctx, x, y, time) {
     const sway = Math.round(Math.sin(time * 1.9 + x * 0.2) * 0.7);
     pxRect(ctx, x + 4, y + 13, 9, 2, PAL.sandDark);
-    // Curved trunk
     pxRect(ctx, x + 7, y + 10, 3, 4, PAL.wood2);
     pxRect(ctx, x + 6, y + 6, 3, 5, PAL.wood1);
     pxRect(ctx, x + 7 + sway, y + 4, 3, 3, PAL.woodHi);
-    // Fronds
     pxRect(ctx, x + 1 + sway, y + 2, 6, 3, PAL.treeMid);
     pxRect(ctx, x + 9 + sway, y + 2, 6, 3, PAL.treeMid);
     pxRect(ctx, x + 3 + sway, y + 0, 10, 3, PAL.treeHi);
@@ -525,7 +648,6 @@
     pxRect(ctx, x, y + 2, 16, 13, PAL.roof2);
     pxRect(ctx, x, y + 2, 16, 9, PAL.roof1);
     pxRect(ctx, x + 1, y + 3, 14, 2, PAL.roofHi);
-    // Shingles
     pxRect(ctx, x + 2, y + 7, 4, 1, PAL.roof2);
     pxRect(ctx, x + 9, y + 7, 4, 1, PAL.roof2);
     pxRect(ctx, x + 5, y + 11, 5, 1, PAL.roofHi);
@@ -536,7 +658,6 @@
     pxRect(ctx, x, y, 16, 16, PAL.ink);
     pxRect(ctx, x + 1, y, 14, 15, PAL.wall1);
     pxRect(ctx, x + 1, y + 12, 14, 3, PAL.wall2);
-    // Window
     pxRect(ctx, x + 4, y + 4, 8, 6, PAL.ink);
     pxRect(ctx, x + 5, y + 5, 6, 4, '#6ec5f5');
     pxRect(ctx, x + 5, y + 5, 2, 2, '#d9f4ff');
@@ -573,17 +694,6 @@
     }
   }
 
-  function drawDungeonPortal(ctx, x, y, time) {
-    pxRect(ctx, x, y, 16, 16, PAL.ink);
-    pxRect(ctx, x + 1, y + 1, 14, 14, PAL.stone2);
-    pxRect(ctx, x + 2, y + 1, 12, 3, PAL.stoneHi);
-    pxRect(ctx, x + 3, y + 5, 10, 11, '#090d14');
-    // Mysterious pulsing glyph
-    const glow = Math.sin(time * 3.2) > 0 ? '#00f0ff' : '#39ffb6';
-    pxRect(ctx, x + 7, y + 7, 2, 2, glow);
-    pxRect(ctx, x + 6, y + 9, 4, 1, glow);
-  }
-
   function drawWeathervane(ctx, x, y, time) {
     pxRect(ctx, x + 2, y + 12, 12, 4, PAL.stone2);
     pxRect(ctx, x + 3, y + 11, 10, 3, PAL.stoneHi);
@@ -605,40 +715,169 @@
     pxRect(ctx, x + 4, y + 12, 8, 2, PAL.stone2);
   }
 
-  function drawChest(ctx, x, y) {
+  function drawChest(ctx, x, y, opened) {
     pxRect(ctx, x + 2, y + 12, 12, 3, PAL.grassDark);
     pxRect(ctx, x + 2, y + 4, 12, 10, PAL.ink);
-    pxRect(ctx, x + 3, y + 5, 10, 4, PAL.woodHi);
-    pxRect(ctx, x + 3, y + 9, 10, 4, PAL.wood1);
-    pxRect(ctx, x + 3, y + 8, 10, 1, PAL.gold);
-    pxRect(ctx, x + 7, y + 7, 2, 3, PAL.gold);
+    if (opened) {
+      pxRect(ctx, x + 3, y + 5, 10, 4, '#2b1b12');
+      pxRect(ctx, x + 3, y + 9, 10, 4, PAL.wood1);
+      pxRect(ctx, x + 3, y + 2, 10, 3, PAL.gold);
+    } else {
+      pxRect(ctx, x + 3, y + 5, 10, 4, PAL.goldHi);
+      pxRect(ctx, x + 3, y + 9, 10, 4, PAL.gold);
+      pxRect(ctx, x + 3, y + 8, 10, 1, '#b88212');
+      pxRect(ctx, x + 7, y + 7, 2, 3, PAL.ink);
+    }
+  }
+
+  // Iconic giant speckled Wind Fish Egg on Mount Tamaranch (2,0)
+  function drawWindFishEgg(ctx, time, crackPhase) {
+    const cx = 128;
+    const baseY = 50;
+    // Ground stone pedestal shadow
+    pxRect(ctx, cx - 22, baseY - 3, 44, 7, 'rgba(0,0,0,0.28)');
+
+    // Golden light beams bursting during finale
+    if (crackPhase > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const beamAlpha = Math.min(0.65, crackPhase * 0.75);
+      ctx.fillStyle = `rgba(255, 244, 150, ${beamAlpha.toFixed(3)})`;
+      pxRect(ctx, cx - 3, 0, 6, baseY - 12, ctx.fillStyle);
+      ctx.fillStyle = `rgba(120, 250, 255, ${(beamAlpha * 0.65).toFixed(3)})`;
+      pxRect(ctx, cx - 14 - Math.round(crackPhase * 8), 0, 4, baseY - 18, ctx.fillStyle);
+      pxRect(ctx, cx + 10 + Math.round(crackPhase * 8), 0, 4, baseY - 18, ctx.fillStyle);
+      ctx.restore();
+    }
+
+    // Layered pixel oval egg (34 x 38)
+    const rows = [
+      [10, '#1d2229'],
+      [14, '#1d2229'],
+      [18, '#f5f2e6'],
+      [22, '#f5f2e6'],
+      [26, '#fffdf5'],
+      [28, '#fffdf5'],
+      [30, '#f5f2e6'],
+      [32, '#f5f2e6'],
+      [32, '#e6e0cc'],
+      [32, '#e6e0cc'],
+      [30, '#d8d0b8'],
+      [26, '#c4bca2'],
+      [18, '#1d2229'],
+    ];
+    const startY = baseY - rows.length * 3;
+    for (let i = 0; i < rows.length; i += 1) {
+      const [rw, col] = rows[i];
+      const ry = startY + i * 3;
+      if (i > 1 && i < rows.length - 1) {
+        pxRect(ctx, cx - rw / 2 - 2, ry, rw + 4, 3, PAL.ink);
+      }
+      pxRect(ctx, cx - rw / 2, ry, rw, 3, col);
+    }
+
+    // Pastel sky/emerald speckles
+    const pulse = Math.sin(time * 3) > 0 ? '#6ee7ff' : '#8efcb4';
+    pxRect(ctx, cx - 9, startY + 12, 4, 4, '#f082b4');
+    pxRect(ctx, cx + 6, startY + 15, 4, 3, pulse);
+    pxRect(ctx, cx - 4, startY + 23, 5, 4, '#f5c23b');
+    pxRect(ctx, cx + 8, startY + 25, 3, 3, '#f082b4');
+    pxRect(ctx, cx - 11, startY + 27, 3, 3, pulse);
+
+    // Crack glowing seam during finale
+    if (crackPhase > 0.15) {
+      pxRect(ctx, cx - 2, startY + 12, 3, 6, PAL.goldHi);
+      pxRect(ctx, cx - 5, startY + 18, 4, 3, PAL.goldHi);
+      pxRect(ctx, cx + 1, startY + 19, 5, 3, '#ffffff');
+      if (crackPhase > 0.45) {
+        pxRect(ctx, cx - 1, startY + 6, 3, 6, '#ffffff');
+      }
+    }
+  }
+
+  // Beach Sword gleaming in sand on Playa (0,1)
+  function drawBeachSword(ctx, x, y, time) {
+    const gl = Math.sin(time * 8) > 0;
+    pxRect(ctx, x - 3, y + 4, 6, 2, PAL.sandDark);
+    pxRect(ctx, x - 1, y - 8, 2, 11, PAL.steelEdge);
+    pxRect(ctx, x, y - 7, 1, 9, gl ? '#ffffff' : PAL.steel);
+    pxRect(ctx, x - 4, y + 1, 8, 2, PAL.gold);
+    pxRect(ctx, x - 1, y + 3, 2, 2, PAL.wood2);
+    if (gl) {
+      pxRect(ctx, x + 3, y - 9, 2, 2, '#fff7a8');
+      pxRect(ctx, x - 5, y - 5, 1, 1, '#9ef8ff');
+    }
+  }
+
+  // Floating Instrument (golden conch-lyre) dropped by Boss in Mazmorra (2,1)
+  function drawInstrument(ctx, x, y, time) {
+    const bob = Math.round(Math.sin(time * 5) * 2);
+    const ix = Math.round(x);
+    const iy = Math.round(y + bob);
+    // Soft radiant aura
+    pxRect(ctx, ix - 6, iy - 6, 12, 12, 'rgba(255, 240, 120, 0.25)');
+    pxRect(ctx, ix - 5, iy - 5, 10, 10, PAL.ink);
+    pxRect(ctx, ix - 4, iy - 4, 8, 8, PAL.gold);
+    pxRect(ctx, ix - 2, iy - 3, 4, 5, '#00f0ff');
+    pxRect(ctx, ix - 1, iy - 2, 2, 3, '#ffffff');
+    pxRect(ctx, ix - 3, iy + 2, 6, 1, PAL.goldHi);
   }
 
   // ---------------------------------------------------------------------------
   // Entity & hero pixel sprites
   // ---------------------------------------------------------------------------
-  function drawHero(ctx, hero, time) {
+  function drawHero(ctx, hero, world, time) {
+    const hopOffset = Math.round(hero.z || 0);
     const x = Math.round(hero.x - 8);
-    const y = Math.round(hero.y - 10);
-    const step = hero.moving ? (Math.floor(time * 9) % 2) : 0;
+    const y = Math.round(hero.y - 10 - hopOffset);
+    const step = hero.moving ? Math.floor(time * 13) % 2 : 0;
 
-    // Ground shadow
-    pxRect(ctx, x + 3, y + 13, 10, 3, 'rgba(0,0,0,0.28)');
+    // Ground shadow stays on floor when hopping
+    pxRect(ctx, x + 3, Math.round(hero.y + 3), 10, 3, 'rgba(0,0,0,0.3)');
 
-    // Sword behind hero during up-slash
+    // Overhead item-get pose!
+    if (world.itemGetTimer > 0) {
+      pxRect(ctx, x + 4, y + 12, 3, 3, PAL.boot);
+      pxRect(ctx, x + 9, y + 12, 3, 3, PAL.boot);
+      pxRect(ctx, x + 3, y + 7, 10, 6, PAL.ink);
+      pxRect(ctx, x + 4, y + 8, 8, 4, PAL.heroGreen);
+      // Raised arms
+      pxRect(ctx, x + 2, y + 3, 3, 5, PAL.heroGreen);
+      pxRect(ctx, x + 11, y + 3, 3, 5, PAL.heroGreen);
+      pxRect(ctx, x + 3, y + 2, 10, 6, PAL.ink);
+      pxRect(ctx, x + 4, y + 4, 8, 4, PAL.skin);
+      pxRect(ctx, x + 4, y + 3, 8, 2, PAL.hair);
+      pxRect(ctx, x + 5, y + 5, 1, 2, PAL.ink);
+      pxRect(ctx, x + 10, y + 5, 1, 2, PAL.ink);
+      pxRect(ctx, x + 3, y + 1, 10, 3, PAL.ink);
+      pxRect(ctx, x + 4, y + 1, 8, 2, PAL.heroGreen);
+      // Held item above head
+      if (world.itemGetType === 'sword') {
+        drawBeachSword(ctx, hero.x, hero.y - 16, time);
+      } else if (world.itemGetType === 'key') {
+        pxRect(ctx, hero.x - 2, hero.y - 23, 5, 5, PAL.gold);
+        pxRect(ctx, hero.x - 1, hero.y - 22, 3, 3, PAL.goldHi);
+        pxRect(ctx, hero.x - 1, hero.y - 18, 2, 5, PAL.gold);
+        pxRect(ctx, hero.x + 1, hero.y - 16, 2, 1, PAL.gold);
+      } else if (world.itemGetType === 'instrument') {
+        drawInstrument(ctx, hero.x, hero.y - 18, time);
+      }
+      return;
+    }
+
     if (hero.slashTimer > 0 && hero.facing === 'up') {
-      drawSwordSlash(ctx, hero);
+      drawSwordSlash(ctx, hero, hopOffset);
     }
 
     // Boots
     pxRect(ctx, x + 4, y + 12 - step, 3, 3, PAL.boot);
     pxRect(ctx, x + 9, y + 12 - (1 - step) * (hero.moving ? 1 : 0), 3, 3, PAL.boot);
 
-    // Tunic & outline
+    // Tunic & belt
     pxRect(ctx, x + 3, y + 7, 10, 6, PAL.ink);
     pxRect(ctx, x + 4, y + 8, 8, 4, PAL.heroGreen);
-    pxRect(ctx, x + 4, y + 10, 8, 1, PAL.boot); // belt
-    pxRect(ctx, x + 7, y + 10, 2, 1, PAL.gold); // buckle
+    pxRect(ctx, x + 4, y + 10, 8, 1, PAL.boot);
+    pxRect(ctx, x + 7, y + 10, 2, 1, PAL.gold);
 
     // Head
     pxRect(ctx, x + 3, y + 2, 10, 6, PAL.ink);
@@ -647,7 +886,6 @@
       pxRect(ctx, x + 5, y + 1, 6, 4, PAL.heroGreen);
       pxRect(ctx, x + 6, y, 4, 2, PAL.heroHi);
     } else {
-      // Face & golden hair
       pxRect(ctx, x + 4, y + 4, 8, 4, PAL.skin);
       pxRect(ctx, x + 4, y + 3, 8, 2, PAL.hair);
       if (hero.facing === 'down') {
@@ -660,7 +898,6 @@
         pxRect(ctx, x + 10, y + 5, 1, 2, PAL.ink);
         pxRect(ctx, x + 4, y + 4, 2, 2, PAL.hair);
       }
-      // Pointed emerald cap
       pxRect(ctx, x + 3, y + 1, 10, 3, PAL.ink);
       pxRect(ctx, x + 4, y + 1, 8, 2, PAL.heroGreen);
       pxRect(ctx, x + 5, y + 1, 4, 1, PAL.heroHi);
@@ -673,7 +910,7 @@
       }
     }
 
-    // Small classic shield on off-hand side
+    // Shield
     if (hero.facing === 'down' || hero.facing === 'left') {
       pxRect(ctx, x + 11, y + 8, 4, 5, PAL.ink);
       pxRect(ctx, x + 12, y + 9, 2, 3, PAL.steel);
@@ -684,43 +921,79 @@
       pxRect(ctx, x + 2, y + 9, 2, 1, PAL.gold);
     }
 
-    // Sword slash in front
     if (hero.slashTimer > 0 && hero.facing !== 'up') {
-      drawSwordSlash(ctx, hero);
+      drawSwordSlash(ctx, hero, hopOffset);
     }
   }
 
-  function drawSwordSlash(ctx, hero) {
-    const progress = 1 - hero.slashTimer / 0.2;
+  function drawSwordSlash(ctx, hero, hopOffset) {
+    const progress = 1 - hero.slashTimer / 0.18;
     const cx = Math.round(hero.x);
-    const cy = Math.round(hero.y);
+    const cy = Math.round(hero.y - hopOffset);
     const { dx, dy } = dirVec(hero.facing);
-    const bx = cx + dx * 11;
-    const by = cy + dy * 11;
-
-    // Sweeping white-cyan arc trail
+    const bx = cx + dx * 12;
+    const by = cy + dy * 12;
     const sweep = Math.round((progress - 0.5) * 14);
     const ax = bx + (dy !== 0 ? sweep : 0);
     const ay = by + (dx !== 0 ? sweep : 0);
     pxRect(ctx, ax - 3, ay - 3, 6, 6, '#ffffff');
     pxRect(ctx, ax - 2, ay - 2, 4, 4, '#9ef8ff');
 
-    // Steel blade
     if (dx !== 0) {
-      pxRect(ctx, Math.min(cx, bx) + (dx > 0 ? 4 : -4), cy - 1, 12, 3, PAL.steelEdge);
-      pxRect(ctx, Math.min(cx, bx) + (dx > 0 ? 5 : -3), cy, 10, 1, PAL.steel);
+      pxRect(ctx, Math.min(cx, bx) + (dx > 0 ? 4 : -4), cy - 1, 13, 3, PAL.steelEdge);
+      pxRect(ctx, Math.min(cx, bx) + (dx > 0 ? 5 : -3), cy, 11, 1, PAL.steel);
     } else {
-      pxRect(ctx, cx - 1, Math.min(cy, by) + (dy > 0 ? 4 : -4), 3, 12, PAL.steelEdge);
-      pxRect(ctx, cx, Math.min(cy, by) + (dy > 0 ? 5 : -3), 1, 10, PAL.steel);
+      pxRect(ctx, cx - 1, Math.min(cy, by) + (dy > 0 ? 4 : -4), 3, 13, PAL.steelEdge);
+      pxRect(ctx, cx, Math.min(cy, by) + (dy > 0 ? 5 : -3), 1, 11, PAL.steel);
     }
+  }
+
+  function drawBoss(ctx, boss, time) {
+    if (boss.dead) return;
+    const flash = boss.flash > 0;
+    // Draw from tail to head
+    for (let i = boss.segments.length - 1; i >= 0; i -= 1) {
+      const seg = boss.segments[i];
+      const isTail = i === boss.segments.length - 1;
+      const sz = isTail ? 10 : 12;
+      const half = Math.floor(sz / 2);
+      const sx = Math.round(seg.x - half);
+      const sy = Math.round(seg.y - half);
+      pxRect(ctx, sx + 1, sy + sz - 1, sz - 2, 3, 'rgba(0,0,0,0.35)');
+      pxRect(ctx, sx, sy, sz, sz, PAL.ink);
+      const fill = flash
+        ? '#ffffff'
+        : isTail
+          ? Math.sin(time * 16) > 0
+            ? '#ff2e63'
+            : '#ffae42'
+          : i % 2 === 0
+            ? '#f59e0b'
+            : '#facc15';
+      pxRect(ctx, sx + 1, sy + 1, sz - 2, sz - 2, fill);
+      if (isTail && !flash) {
+        pxRect(ctx, sx + 3, sy + 3, 4, 4, '#fff7a8');
+      }
+    }
+    // Head with menacing eyes & mandibles
+    const hx = Math.round(boss.x - 8);
+    const hy = Math.round(boss.y - 8);
+    pxRect(ctx, hx + 1, hy + 13, 14, 3, 'rgba(0,0,0,0.38)');
+    pxRect(ctx, hx, hy, 16, 15, PAL.ink);
+    pxRect(ctx, hx + 1, hy + 1, 14, 13, flash ? '#ffffff' : '#d9483b');
+    pxRect(ctx, hx + 2, hy + 2, 12, 5, flash ? '#ffffff' : '#ff7b61');
+    pxRect(ctx, hx + 4, hy + 6, 3, 3, '#fff');
+    pxRect(ctx, hx + 9, hy + 6, 3, 3, '#fff');
+    pxRect(ctx, hx + 5, hy + 7, 1, 2, PAL.ink);
+    pxRect(ctx, hx + 10, hy + 7, 1, 2, PAL.ink);
+    pxRect(ctx, hx + 3, hy + 12, 3, 3, PAL.goldHi);
+    pxRect(ctx, hx + 10, hy + 12, 3, 3, PAL.goldHi);
   }
 
   function drawEnemy(ctx, en, time) {
     const x = Math.round(en.x - 7);
     const y = Math.round(en.y - 8);
     const flash = en.flash > 0;
-
-    // Shadow
     pxRect(ctx, x + 2, y + 11, 10, 3, 'rgba(0,0,0,0.24)');
 
     if (en.type === 'slime') {
@@ -748,7 +1021,6 @@
       pxRect(ctx, x + 5, y + 8, 1, 1, '#fff078');
       pxRect(ctx, x + 8, y + 8, 1, 1, '#fff078');
     } else {
-      // Ruins spear guard
       const step = Math.floor(time * 6 + en.phase) % 2;
       pxRect(ctx, x + 3, y + 10 - step, 3, 3, PAL.boot);
       pxRect(ctx, x + 8, y + 10, 3, 3, PAL.boot);
@@ -757,7 +1029,6 @@
       pxRect(ctx, x + 4, y + 4, 6, 2, flash ? '#ffffff' : '#ff7b89');
       pxRect(ctx, x + 5, y + 6, 1, 2, '#fff');
       pxRect(ctx, x + 8, y + 6, 1, 2, '#fff');
-      // Tiny spear tip
       pxRect(ctx, x + 12, y + 4, 2, 7, PAL.wood2);
       pxRect(ctx, x + 12, y + 2, 2, 2, PAL.steel);
     }
@@ -820,11 +1091,14 @@
   function drawEffect(ctx, fx) {
     const p = 1 - fx.life / fx.maxLife;
     if (fx.type === 'puff') {
-      const r = Math.round(3 + p * 5);
-      const alpha = 1 - p;
-      ctx.globalAlpha = alpha;
+      const r = Math.round(3 + p * 6);
+      ctx.globalAlpha = 1 - p;
       pxRect(ctx, fx.x - r, fx.y - r + 1, r * 2, r * 2 - 2, '#ffffff');
       pxRect(ctx, fx.x - r + 1, fx.y - r, r * 2 - 2, r * 2, '#d8f4ff');
+      ctx.globalAlpha = 1;
+    } else if (fx.type === 'dust') {
+      ctx.globalAlpha = (1 - p) * 0.72;
+      pxRect(ctx, fx.x - 1, fx.y - 1, 3, 2, '#f5ecd4');
       ctx.globalAlpha = 1;
     } else if (fx.type === 'leaf') {
       pxRect(ctx, fx.x, fx.y, 2, 2, p < 0.5 ? PAL.treeHi : PAL.treeMid);
@@ -833,11 +1107,19 @@
       pxRect(ctx, fx.x - 1, fx.y - 3, 2, 6, '#fff7a8');
       pxRect(ctx, fx.x - 3, fx.y - 1, 6, 2, '#fff7a8');
       ctx.globalAlpha = 1;
+    } else if (fx.type === 'note') {
+      ctx.globalAlpha = 1 - p * 0.85;
+      const nx = Math.round(fx.x);
+      const ny = Math.round(fx.y);
+      pxRect(ctx, nx, ny, 2, 2, fx.color);
+      pxRect(ctx, nx + 2, ny - 4, 1, 5, fx.color);
+      pxRect(ctx, nx + 2, ny - 4, 3, 1, fx.color);
+      ctx.globalAlpha = 1;
     }
   }
 
   // ---------------------------------------------------------------------------
-  // Classic 256x16 GBC Bottom Status Bar
+  // Classic 256x16 GBC Bottom Status Bar (NO clock or timer!)
   // ---------------------------------------------------------------------------
   function drawStatusBar(ctx, world) {
     const y0 = PLAY_H;
@@ -846,28 +1128,39 @@
 
     // [B] Sword slot
     pxRect(ctx, 6, y0 + 4, 24, 10, PAL.ink);
-    pxRect(ctx, 7, y0 + 5, 22, 8, '#fff9eb');
+    pxRect(ctx, 7, y0 + 5, 22, 8, world.hasSword ? '#fff9eb' : '#dcd2bd');
     drawBitmapText(ctx, 'B', 9, y0 + 7, PAL.ink);
-    // Tiny sword icon
-    pxRect(ctx, 18, y0 + 6, 2, 5, PAL.steelEdge);
-    pxRect(ctx, 17, y0 + 10, 4, 1, PAL.gold);
+    if (world.hasSword) {
+      pxRect(ctx, 19, y0 + 6, 2, 5, PAL.steelEdge);
+      pxRect(ctx, 18, y0 + 10, 4, 1, PAL.gold);
+    }
 
-    // [A] Shield slot
+    // [A] Pegasus / Feather slot
     pxRect(ctx, 34, y0 + 4, 24, 10, PAL.ink);
     pxRect(ctx, 35, y0 + 5, 22, 8, '#fff9eb');
     drawBitmapText(ctx, 'A', 37, y0 + 7, PAL.ink);
-    // Tiny shield icon
-    pxRect(ctx, 47, y0 + 6, 5, 6, PAL.ink);
-    pxRect(ctx, 48, y0 + 7, 3, 4, PAL.steel);
-    pxRect(ctx, 48, y0 + 7, 3, 1, PAL.gold);
+    pxRect(ctx, 47, y0 + 7, 5, 4, '#2f82e6');
+    pxRect(ctx, 48, y0 + 6, 4, 2, '#9eeeff');
 
     // Rupee counter
-    pxRect(ctx, 76, y0 + 6, 5, 7, PAL.ink);
-    pxRect(ctx, 77, y0 + 7, 3, 5, PAL.rupeeGreen);
+    pxRect(ctx, 70, y0 + 6, 5, 7, PAL.ink);
+    pxRect(ctx, 71, y0 + 7, 3, 5, PAL.rupeeGreen);
     const rupeeStr = String(Math.min(999, world.rupees)).padStart(3, '0');
-    drawBitmapText(ctx, rupeeStr, 84, y0 + 7, PAL.ink);
+    drawBitmapText(ctx, rupeeStr, 78, y0 + 7, PAL.ink);
 
-    // 5 pixel hearts (classic scalloped heart shape)
+    // Key & Instrument mini status icons
+    if (world.hasKey) {
+      pxRect(ctx, 97, y0 + 6, 4, 4, PAL.gold);
+      pxRect(ctx, 98, y0 + 7, 2, 2, PAL.goldHi);
+      pxRect(ctx, 98, y0 + 10, 2, 3, PAL.gold);
+    }
+    if (world.hasInstrument) {
+      pxRect(ctx, 105, y0 + 6, 5, 6, PAL.ink);
+      pxRect(ctx, 106, y0 + 7, 3, 4, PAL.gold);
+      pxRect(ctx, 107, y0 + 8, 1, 2, '#00f0ff');
+    }
+
+    // 5 scalloped pixel hearts
     const heartRows = [
       '0110110',
       '1221221',
@@ -877,34 +1170,37 @@
       '0001000',
     ];
     for (let i = 0; i < 5; i += 1) {
-      const hx = 114 + i * 10;
+      const hx = 122 + i * 10;
       const hy = y0 + 6;
       const full = i < world.hearts;
       for (let r = 0; r < heartRows.length; r += 1) {
         for (let c = 0; c < heartRows[r].length; c += 1) {
           const ch = heartRows[r][c];
-          if (ch === '1') {
-            pxRect(ctx, hx + c, hy + r, 1, 1, PAL.ink);
-          } else if (ch === '2') {
-            pxRect(ctx, hx + c, hy + r, 1, 1, full ? PAL.heart : '#d8cdb5');
-          }
+          if (ch === '1') pxRect(ctx, hx + c, hy + r, 1, 1, PAL.ink);
+          else if (ch === '2') pxRect(ctx, hx + c, hy + r, 1, 1, full ? PAL.heart : '#d8cdb5');
         }
       }
       if (full) pxRect(ctx, hx + 1, hy + 1, 1, 1, PAL.heartHi);
     }
 
-    // Current room name miniature tag (bitmap only letters? Keep simple pixel blocks + minimap!)
-    // Tiny 2x2 Koholint minimap on the right
-    const mx = 224;
+    // Live 3x2 Koholint minimap
+    const mx = 216;
     const my = y0 + 4;
-    pxRect(ctx, mx - 2, my - 1, 24, 11, PAL.ink);
-    pxRect(ctx, mx - 1, my, 22, 9, '#93c8df');
-    const blink = Math.floor(world.time * 4) % 2 === 0;
+    pxRect(ctx, mx - 2, my - 1, 35, 11, PAL.ink);
+    pxRect(ctx, mx - 1, my, 33, 9, '#93c8df');
+    const blink = Math.floor(world.time * 5) % 2 === 0;
     for (let ry = 0; ry < 2; ry += 1) {
-      for (let rx = 0; rx < 2; rx += 1) {
+      for (let rx = 0; rx < 3; rx += 1) {
         const key = `${rx},${ry}`;
         const current = key === world.roomKey;
-        pxRect(ctx, mx + rx * 11, my + ry * 5, 9, 4, current ? '#56b541' : '#c9d7aa');
+        const fill = current
+          ? rx === 2 && ry === 1
+            ? '#3b67a8'
+            : '#56b541'
+          : rx === 2 && ry === 1
+            ? '#243a61'
+            : '#c9d7aa';
+        pxRect(ctx, mx + rx * 11, my + ry * 5, 9, 4, fill);
         if (current && blink) {
           pxRect(ctx, mx + rx * 11 + 3, my + ry * 5 + 1, 3, 2, '#ff2e4c');
         }
@@ -913,34 +1209,16 @@
   }
 
   // ---------------------------------------------------------------------------
-  // IslandWorld — complete live gameplay simulation + renderer
+  // IslandWorld — Full looping Any% speedrun simulation + renderer
   // ---------------------------------------------------------------------------
   class IslandWorld {
     constructor(options) {
       const opts = options || {};
       this.compact = Boolean(opts.compact);
       this.time = 0;
-      this.roomKey = '0,0';
-      this.lastExitFrom = null;
-      this.grid = [];
-      this.enemies = [];
-      this.critters = [];
-      this.drops = [];
-      this.projectiles = [];
-      this.effects = [];
-
-      this.hero = {
-        x: 7.5 * TILE,
-        y: 3.5 * TILE,
-        facing: 'down',
-        moving: false,
-        slashTimer: 0,
-        slashCooldown: 0,
-        invulnTimer: 0,
-        speed: 44,
-      };
-      this.rupees = 12;
-      this.hearts = 5;
+      this.runCount = 0;
+      this.initialRoomOverride =
+        opts.initialRoom && ROOMS[opts.initialRoom] ? opts.initialRoom : null;
 
       // Offscreen pixel-art buffers
       this.playCanvas = document.createElement('canvas');
@@ -961,26 +1239,69 @@
       this.bufferCtx = this.bufferCanvas.getContext('2d', { alpha: false });
       this.bufferCtx.imageSmoothingEnabled = false;
 
-      // Room transition state
-      this.transition = null; // { dir, t }
-      this.exitCooldown = 0.8;
+      this.resetRun(this.initialRoomOverride);
+      this.renderPlayfield(this.playCtx);
+    }
 
-      // Autonomous AI state
+    resetRun(overrideRoom) {
+      this.phase = 'GET_SWORD';
+      this.hasSword = false;
+      this.hasKey = false;
+      this.hasInstrument = false;
+      this.rupees = 0;
+      this.hearts = 5;
+      this.boss = null;
+      this.instrumentDrop = null;
+      this.itemGetTimer = 0;
+      this.itemGetType = null;
+      this.finaleTimer = 0;
+      this.fadeFlash = 0;
+      this.transition = null;
+      this.noteTimer = 0;
+      this.dashTimer = 0.6;
+      this.dashCooldown = 0;
+      this.dustTimer = 0;
+      this.hopTimer = 1.1;
+
+      this.hero = {
+        x: 7.5 * TILE,
+        y: 3.5 * TILE,
+        z: 0,
+        vz: 0,
+        facing: 'down',
+        moving: false,
+        slashTimer: 0,
+        slashCooldown: 0,
+        baseSpeed: 76,
+        dashSpeed: 118,
+      };
+
+      this.manualTimer = 0;
+      this.heldDirs = new Set();
+
       this.aiPath = [];
       this.aiTarget = null;
       this.aiRetargetTimer = 0;
-      this.aiPauseTimer = 0;
-      this.aiRoomTimer = 10 + Math.random() * 4;
       this.aiStuckTimer = 0;
       this.aiLastX = this.hero.x;
       this.aiLastY = this.hero.y;
 
-      // Optional manual control state
-      this.manualTimer = 0;
-      this.heldDirs = new Set();
-
-      this.loadRoom('0,0', null);
-      this.renderPlayfield(this.playCtx);
+      const startRoom = overrideRoom && ROOMS[overrideRoom] ? overrideRoom : '0,0';
+      if (startRoom === '2,1') {
+        this.hasSword = true;
+        this.hasKey = true;
+        this.phase = 'BOSS_FIGHT';
+        this.hero.x = 2.5 * TILE;
+        this.hero.y = 3.5 * TILE;
+      } else if (startRoom === '2,0') {
+        this.hasSword = true;
+        this.hasKey = true;
+        this.hasInstrument = true;
+        this.phase = 'TO_SUMMIT';
+        this.hero.x = 7.5 * TILE;
+        this.hero.y = 5.5 * TILE;
+      }
+      this.loadRoom(startRoom, null);
     }
 
     getRoomName() {
@@ -999,21 +1320,30 @@
       this.effects = [];
       this.aiPath = [];
       this.aiTarget = null;
-      this.aiRetargetTimer = 0.2;
-      this.aiRoomTimer = 9.5 + Math.random() * 5;
-      this.exitCooldown = 0.9;
+      this.aiRetargetTimer = 0;
+      this.exitCooldown = 0.25;
+
+      if (key === '2,1' && !this.hasInstrument) {
+        this.boss = createBoss();
+        this.instrumentDrop = null;
+        if (this.phase === 'TO_DUNGEON') {
+          this.phase = 'BOSS_FIGHT';
+        }
+      } else {
+        this.boss = null;
+      }
 
       if (enterDir === 'E') {
-        this.hero.x = 12;
+        this.hero.x = 14;
         this.hero.facing = 'right';
       } else if (enterDir === 'W') {
-        this.hero.x = PLAY_W - 12;
+        this.hero.x = PLAY_W - 14;
         this.hero.facing = 'left';
       } else if (enterDir === 'S') {
         this.hero.y = 14;
         this.hero.facing = 'down';
       } else if (enterDir === 'N') {
-        this.hero.y = PLAY_H - 12;
+        this.hero.y = PLAY_H - 14;
         this.hero.facing = 'up';
       }
       this.aiLastX = this.hero.x;
@@ -1027,7 +1357,10 @@
 
     isWalkableTile(col, row) {
       const t = this.tileAt(col, row);
-      return t !== null && WALKABLE.has(t);
+      if (t === null) return false;
+      if (t === 'Z') return this.hasKey;
+      if (t === 's') return this.hasInstrument;
+      return WALKABLE.has(t);
     }
 
     isSolidWorldPos(x, y) {
@@ -1042,11 +1375,15 @@
       for (let i = 0; i < corners.length; i += 1) {
         const col = Math.floor(corners[i][0] / TILE);
         const row = Math.floor(corners[i][1] / TILE);
-        if (!this.isWalkableTile(col, row)) {
-          return true;
-        }
+        if (!this.isWalkableTile(col, row)) return true;
       }
       return false;
+    }
+
+    triggerHop() {
+      if (this.hero.z <= 0.1) {
+        this.hero.vz = 92;
+      }
     }
 
     handleInput(action, dirOrDown, downFlag) {
@@ -1058,27 +1395,28 @@
         else this.heldDirs.delete(dirOrDown);
       } else if (action === 'slash') {
         this.triggerSlash();
+      } else if (action === 'hop') {
+        this.triggerHop();
       } else if (action === 'clear') {
         this.heldDirs.clear();
         return false;
       }
-
       return !wasManual;
     }
 
     triggerSlash() {
-      if (this.hero.slashCooldown > 0 || this.transition) return;
-      this.hero.slashTimer = 0.2;
-      this.hero.slashCooldown = 0.34;
+      if (this.hero.slashCooldown > 0 || this.transition || this.itemGetTimer > 0) return;
+      this.hero.slashTimer = 0.18;
+      this.hero.slashCooldown = 0.24;
       this.checkSwordHits();
     }
 
     checkSwordHits() {
       const { dx, dy } = dirVec(this.hero.facing);
-      const sx = this.hero.x + dx * 13;
-      const sy = this.hero.y + dy * 13;
+      const sx = this.hero.x + dx * 14;
+      const sy = this.hero.y + dy * 14;
 
-      // Cut bushes in front
+      // Cut bushes directly ahead (even mid-stride)
       const col = Math.floor(sx / TILE);
       const row = Math.floor(sy / TILE);
       const t = this.tileAt(col, row);
@@ -1091,52 +1429,67 @@
             type: 'leaf',
             x: bx,
             y: by,
-            vx: (i % 2 === 0 ? -1 : 1) * (16 + Math.random() * 14),
+            vx: (i % 2 === 0 ? -1 : 1) * (18 + Math.random() * 14),
             vy: (i < 2 ? -1 : 1) * (12 + Math.random() * 14),
-            life: 0.42,
-            maxLife: 0.42,
+            life: 0.36,
+            maxLife: 0.36,
           });
         }
-        if (Math.random() < 0.6) {
-          this.spawnDrop(bx, by, Math.random() < 0.25 && this.hearts < 5 ? 'heart' : 'rupeeGreen');
+        if (Math.random() < 0.65) {
+          this.spawnDrop(bx, by, 'rupeeGreen');
         }
       }
 
-      // Hit enemies
+      // Hit standard enemies
       for (let i = 0; i < this.enemies.length; i += 1) {
         const en = this.enemies[i];
         if (en.dead) continue;
-        const dist = Math.hypot(en.x - sx, en.y - sy);
-        if (dist < 15) {
+        if (Math.hypot(en.x - sx, en.y - sy) < 18) {
           en.hp -= 1;
-          en.flash = 0.16;
-          const angle = Math.atan2(en.y - this.hero.y, en.x - this.hero.x);
-          en.kbX = Math.cos(angle) * 65;
-          en.kbY = Math.sin(angle) * 65;
-          en.kbTimer = 0.16;
+          en.flash = 0.15;
+          const ang = Math.atan2(en.y - this.hero.y, en.x - this.hero.x);
+          en.kbX = Math.cos(ang) * 72;
+          en.kbY = Math.sin(ang) * 72;
+          en.kbTimer = 0.14;
           if (en.hp <= 0) {
             en.dead = true;
-            this.effects.push({
-              type: 'puff',
-              x: en.x,
-              y: en.y,
-              vx: 0,
-              vy: 0,
-              life: 0.34,
-              maxLife: 0.34,
-            });
-            if (Math.random() < 0.85) {
-              const r = Math.random();
-              const type = r < 0.32 && this.hearts < 5 ? 'heart' : r < 0.72 ? 'rupeeGreen' : 'rupeeBlue';
-              this.spawnDrop(en.x, en.y, type);
-            }
+            this.effects.push({ type: 'puff', x: en.x, y: en.y, vx: 0, vy: 0, life: 0.3, maxLife: 0.3 });
+            this.spawnDrop(en.x, en.y, Math.random() < 0.45 ? 'rupeeBlue' : 'rupeeGreen');
+          }
+        }
+      }
+
+      // Hit Moldorm Boss (head or glowing tail!)
+      if (this.boss && !this.boss.dead && this.boss.dyingTimer <= 0 && this.boss.hitCooldown <= 0) {
+        const tail = this.boss.segments[this.boss.segments.length - 1];
+        const hitHead = Math.hypot(this.boss.x - sx, this.boss.y - sy) < 18;
+        const hitTail = tail && Math.hypot(tail.x - sx, tail.y - sy) < 18;
+        if (hitHead || hitTail) {
+          this.boss.hp -= 1;
+          this.boss.flash = 0.2;
+          this.boss.hitCooldown = 0.45;
+          this.boss.speed += 12;
+          this.boss.angle += Math.PI * 0.7;
+          this.rupees = Math.min(999, this.rupees + 5);
+          this.effects.push({
+            type: 'sparkle',
+            x: hitTail ? tail.x : this.boss.x,
+            y: hitTail ? tail.y : this.boss.y,
+            vx: 0,
+            vy: -12,
+            life: 0.28,
+            maxLife: 0.28,
+          });
+          if (this.boss.hp <= 0) {
+            this.boss.dyingTimer = 1.1;
+            this.boss.puffIndex = 0;
           }
         }
       }
     }
 
     spawnDrop(x, y, type) {
-      this.drops.push({ x, y, type, phase: Math.random() * Math.PI * 2, life: 12 });
+      this.drops.push({ x, y, type, phase: Math.random() * Math.PI * 2, life: 10 });
     }
 
     update(dt, isAwake) {
@@ -1144,11 +1497,57 @@
       const safeDt = Math.min(Math.max(dt, 0.001), 0.06);
       this.time += safeDt;
 
-      // Active room-scroll transition (freezes gameplay like Link's Awakening)
+      if (this.fadeFlash > 0) {
+        this.fadeFlash = Math.max(0, this.fadeFlash - safeDt * 1.4);
+      }
+
+      // Vertical hop physics (Roc's Feather)
+      if (this.hero.z > 0 || this.hero.vz !== 0) {
+        this.hero.z += this.hero.vz * safeDt;
+        this.hero.vz -= 380 * safeDt;
+        if (this.hero.z <= 0) {
+          this.hero.z = 0;
+          this.hero.vz = 0;
+        }
+      }
+
       if (this.transition) {
         this.transition.t += safeDt / TRANSITION_SEC;
-        if (this.transition.t >= 1) {
-          this.transition = null;
+        if (this.transition.t >= 1) this.transition = null;
+        return;
+      }
+
+      if (this.itemGetTimer > 0) {
+        this.itemGetTimer = Math.max(0, this.itemGetTimer - safeDt);
+        this.updateEffects(safeDt);
+        return;
+      }
+
+      // Finale musical notes + Egg cracking sequence
+      if (this.phase === 'FINALE') {
+        this.finaleTimer += safeDt;
+        this.noteTimer -= safeDt;
+        if (this.noteTimer <= 0) {
+          this.noteTimer = 0.22;
+          const colors = ['#00f0ff', '#39ffb6', '#fff078', '#ff70b8'];
+          this.effects.push({
+            type: 'note',
+            x: 108 + Math.random() * 40,
+            y: 42 + Math.random() * 14,
+            vx: (Math.random() - 0.5) * 14,
+            vy: -24 - Math.random() * 12,
+            life: 1.1,
+            maxLife: 1.1,
+            color: colors[Math.floor(Math.random() * colors.length)],
+          });
+        }
+        this.updateEffects(safeDt);
+        this.updateCritters(safeDt);
+        if (this.finaleTimer >= 2.8) {
+          this.runCount += 1;
+          this.resetRun(null);
+          this.fadeFlash = 1.0;
+          this.renderPlayfield(this.playCtx);
         }
         return;
       }
@@ -1156,22 +1555,52 @@
       this.exitCooldown = Math.max(0, this.exitCooldown - safeDt);
       this.hero.slashTimer = Math.max(0, this.hero.slashTimer - safeDt);
       this.hero.slashCooldown = Math.max(0, this.hero.slashCooldown - safeDt);
-      this.hero.invulnTimer = Math.max(0, this.hero.invulnTimer - safeDt);
 
-      // Update manual vs autonomous control
+      // Pegasus dash cadence
+      if (this.dashTimer > 0) {
+        this.dashTimer -= safeDt;
+        if (this.hero.moving) {
+          this.dustTimer -= safeDt;
+          if (this.dustTimer <= 0) {
+            this.dustTimer = 0.08;
+            this.effects.push({
+              type: 'dust',
+              x: this.hero.x,
+              y: this.hero.y + 4,
+              vx: (Math.random() - 0.5) * 10,
+              vy: -6,
+              life: 0.26,
+              maxLife: 0.26,
+            });
+          }
+        }
+      } else {
+        this.dashCooldown -= safeDt;
+        if (this.dashCooldown <= 0) {
+          this.dashTimer = 0.9;
+          this.dashCooldown = 1.1;
+        }
+      }
+
       if (this.manualTimer > 0) {
         this.manualTimer = Math.max(0, this.manualTimer - safeDt);
         this.updateManualHero(safeDt);
       } else {
-        this.updateAiHero(safeDt);
+        this.updateSpeedrunAi(safeDt);
       }
 
+      this.checkPickupsAndObjectives();
       this.checkRoomTransition();
+      this.updateBoss(safeDt);
       this.updateEnemies(safeDt);
       this.updateProjectiles(safeDt);
       this.updateCritters(safeDt);
       this.updateDrops(safeDt);
       this.updateEffects(safeDt);
+    }
+
+    currentSpeed() {
+      return this.dashTimer > 0 ? this.hero.dashSpeed : this.hero.baseSpeed;
     }
 
     updateManualHero(dt) {
@@ -1187,14 +1616,11 @@
         return;
       }
 
-      if (Math.abs(dx) >= Math.abs(dy)) {
-        this.hero.facing = dx > 0 ? 'right' : 'left';
-      } else {
-        this.hero.facing = dy > 0 ? 'down' : 'up';
-      }
-
+      this.hero.facing =
+        Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
       const len = Math.hypot(dx, dy);
-      this.moveHeroBy((dx / len) * this.hero.speed * dt, (dy / len) * this.hero.speed * dt);
+      const spd = this.hero.baseSpeed * 1.1;
+      this.moveHeroBy((dx / len) * spd * dt, (dy / len) * spd * dt);
       this.hero.moving = true;
     }
 
@@ -1206,6 +1632,61 @@
       const ny = this.hero.y + my;
       if (!this.isSolidWorldPos(this.hero.x, ny)) {
         this.hero.y = Math.max(4, Math.min(PLAY_H - 4, ny));
+      }
+    }
+
+    checkPickupsAndObjectives() {
+      // Beach Sword in Playa (0,1)
+      if (!this.hasSword && this.roomKey === '0,1') {
+        if (Math.hypot(this.hero.x - 11.5 * TILE, this.hero.y - 3.5 * TILE) < 16) {
+          this.hasSword = true;
+          this.phase = 'GET_KEY';
+          this.itemGetType = 'sword';
+          this.itemGetTimer = 0.5;
+          this.aiPath = [];
+          this.aiTarget = null;
+          this.rupees = Math.min(999, this.rupees + 10);
+          return;
+        }
+      }
+
+      // Master Key chest in Bosque (1,0)
+      if (!this.hasKey && this.roomKey === '1,0') {
+        if (Math.hypot(this.hero.x - 14.5 * TILE, this.hero.y - 2.5 * TILE) < 22) {
+          this.hasKey = true;
+          this.phase = 'TO_DUNGEON';
+          this.itemGetType = 'key';
+          this.itemGetTimer = 0.5;
+          this.aiPath = [];
+          this.aiTarget = null;
+          this.rupees = Math.min(999, this.rupees + 25);
+          return;
+        }
+      }
+
+      // Instrument dropped by Boss in Mazmorra (2,1)
+      if (this.instrumentDrop && this.roomKey === '2,1') {
+        if (Math.hypot(this.hero.x - this.instrumentDrop.x, this.hero.y - this.instrumentDrop.y) < 16) {
+          this.instrumentDrop = null;
+          this.hasInstrument = true;
+          this.phase = 'TO_SUMMIT';
+          this.itemGetType = 'instrument';
+          this.itemGetTimer = 0.55;
+          this.aiPath = [];
+          this.aiTarget = null;
+          return;
+        }
+      }
+
+      // Summit Egg finale in Cima (2,0)
+      if (this.phase === 'TO_SUMMIT' && this.roomKey === '2,0') {
+        if (Math.hypot(this.hero.x - 8 * TILE, this.hero.y - 4.0 * TILE) < 18) {
+          this.phase = 'FINALE';
+          this.finaleTimer = 0;
+          this.noteTimer = 0;
+          this.hero.moving = false;
+          this.hero.facing = 'up';
+        }
       }
     }
 
@@ -1235,15 +1716,14 @@
 
       if (exitDir && nextKey && ROOMS[nextKey]) {
         this.renderPlayfield(this.prevCtx);
-        this.lastExitFrom = oppositeDir(exitDir);
         this.loadRoom(nextKey, exitDir);
         this.renderPlayfield(this.playCtx);
         this.transition = { dir: exitDir, t: 0 };
       }
     }
 
-    // BFS shortest path on the 16x8 tile grid
-    findPath(startCol, startRow, goalCol, goalRow, allowSlashGoal) {
+    // BFS shortest path treating slashable bushes as traversable so runner slices right through!
+    findPath(startCol, startRow, goalCol, goalRow) {
       if (startCol === goalCol && startRow === goalRow) return [];
       const visited = new Set([`${startCol},${startRow}`]);
       const queue = [{ c: startCol, r: startRow, path: [] }];
@@ -1261,10 +1741,10 @@
           const nr = cur.r + dirs[i][1];
           const id = `${nc},${nr}`;
           if (visited.has(id) || nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue;
+          const tile = this.tileAt(nc, nr);
           const isGoal = nc === goalCol && nr === goalRow;
-          const canStep =
-            this.isWalkableTile(nc, nr) || (allowSlashGoal && isGoal && SLASHABLE.has(this.tileAt(nc, nr)));
-          if (!canStep) continue;
+          const passable = this.isWalkableTile(nc, nr) || SLASHABLE.has(tile) || (isGoal && tile === 'X');
+          if (!passable) continue;
           const nextPath = cur.path.concat([{ c: nc, r: nr }]);
           if (isGoal) return nextPath;
           visited.add(id);
@@ -1274,100 +1754,121 @@
       return [];
     }
 
-    chooseAiTarget() {
-      const hc = Math.floor(this.hero.x / TILE);
-      const hr = Math.floor(this.hero.y / TILE);
+    chooseSpeedrunTarget() {
       const room = ROOMS[this.roomKey];
+      const makeExitTarget = (dir) => {
+        const info = room.exits[dir];
+        if (!info) return null;
+        if (dir === 'E') return { c: COLS - 1, r: info.rows[0], kind: 'exit', exitDir: 'E' };
+        if (dir === 'W') return { c: 0, r: info.rows[0], kind: 'exit', exitDir: 'W' };
+        if (dir === 'S') return { c: info.cols[Math.min(1, info.cols.length - 1)], r: ROWS - 1, kind: 'exit', exitDir: 'S' };
+        if (dir === 'N') return { c: info.cols[0], r: 0, kind: 'exit', exitDir: 'N' };
+        return null;
+      };
 
-      // 1. Collect dropped rupees or hearts
-      if (this.drops.length > 0) {
-        const d = this.drops[0];
-        return { c: Math.floor(d.x / TILE), r: Math.floor(d.y / TILE), kind: 'drop' };
+      if (this.phase === 'GET_SWORD') {
+        if (this.roomKey === '0,1') return { c: 11, r: 3, kind: 'goal' };
+        return makeExitTarget(nextExitBetween(this.roomKey, '0,1'));
       }
 
-      // 2. Engage nearest living enemy
-      let nearest = null;
-      let bestDist = Infinity;
-      for (let i = 0; i < this.enemies.length; i += 1) {
-        const en = this.enemies[i];
-        if (en.dead) continue;
-        const d = Math.hypot(en.x - this.hero.x, en.y - this.hero.y);
-        if (d < bestDist) {
-          bestDist = d;
-          nearest = en;
-        }
-      }
-      if (nearest && this.aiRoomTimer > 2.2) {
-        return { c: Math.floor(nearest.x / TILE), r: Math.floor(nearest.y / TILE), kind: 'enemy' };
+      if (this.phase === 'GET_KEY') {
+        if (this.roomKey === '1,0') return { c: 14, r: 3, kind: 'goal' };
+        return makeExitTarget(nextExitBetween(this.roomKey, '1,0'));
       }
 
-      // 3. Tour to a neighbor room after visiting for a while (avoid immediate backtrack)
-      if (this.aiRoomTimer <= 0) {
-        const exitKeys = Object.keys(room.exits);
-        const candidates = exitKeys.filter((k) => k !== this.lastExitFrom);
-        const pickDir =
-          candidates.length > 0
-            ? candidates[Math.floor(Math.random() * candidates.length)]
-            : exitKeys[Math.floor(Math.random() * exitKeys.length)];
-        const info = room.exits[pickDir];
-        let tc = hc;
-        let tr = hr;
-        if (pickDir === 'E') {
-          tc = COLS - 1;
-          tr = info.rows[Math.floor(Math.random() * info.rows.length)];
-        } else if (pickDir === 'W') {
-          tc = 0;
-          tr = info.rows[Math.floor(Math.random() * info.rows.length)];
-        } else if (pickDir === 'S') {
-          tc = info.cols[Math.floor(Math.random() * info.cols.length)];
-          tr = ROWS - 1;
-        } else if (pickDir === 'N') {
-          tc = info.cols[Math.floor(Math.random() * info.cols.length)];
-          tr = 0;
-        }
-        return { c: tc, r: tr, kind: 'exit', exitDir: pickDir };
-      }
-
-      // 4. Trim an occasional bush for fun & drops
-      if (Math.random() < 0.45) {
-        const bushes = [];
-        for (let r = 0; r < ROWS; r += 1) {
-          for (let c = 0; c < COLS; c += 1) {
-            if (this.grid[r][c] === 'H') bushes.push({ c, r });
-          }
-        }
-        if (bushes.length > 0) {
-          const b = bushes[Math.floor(Math.random() * bushes.length)];
-          return { c: b.c, r: b.r, kind: 'bush' };
+      if (this.phase === 'TO_DUNGEON') {
+        if (this.roomKey === '2,1') {
+          this.phase = 'BOSS_FIGHT';
+        } else {
+          return makeExitTarget(nextExitBetween(this.roomKey, '2,1'));
         }
       }
 
-      // 5. Pause near a scenic landmark
-      if (room.landmarks && room.landmarks.length > 0) {
-        const lm = room.landmarks[Math.floor(Math.random() * room.landmarks.length)];
-        return { c: Math.floor(lm.x), r: Math.floor(lm.y), kind: 'landmark' };
+      if (this.phase === 'BOSS_FIGHT') {
+        if (this.roomKey !== '2,1') {
+          return makeExitTarget(nextExitBetween(this.roomKey, '2,1'));
+        }
+        if (this.boss && !this.boss.dead && this.boss.dyingTimer <= 0) {
+          const tail = this.boss.segments[this.boss.segments.length - 1];
+          const tgt = tail || this.boss;
+          return {
+            c: Math.max(1, Math.min(COLS - 2, Math.floor(tgt.x / TILE))),
+            r: Math.max(1, Math.min(ROWS - 2, Math.floor(tgt.y / TILE))),
+            kind: 'boss',
+          };
+        }
+        return { c: 7, r: 4, kind: 'goal' };
       }
 
-      return { c: hc, r: hr, kind: 'idle' };
+      if (this.phase === 'GET_INSTRUMENT') {
+        if (this.instrumentDrop) {
+          return {
+            c: Math.floor(this.instrumentDrop.x / TILE),
+            r: Math.floor(this.instrumentDrop.y / TILE),
+            kind: 'goal',
+          };
+        }
+        return { c: 7, r: 4, kind: 'goal' };
+      }
+
+      if (this.phase === 'TO_SUMMIT') {
+        if (this.roomKey === '2,0') return { c: 7, r: 4, kind: 'goal' };
+        return makeExitTarget(nextExitBetween(this.roomKey, '2,0'));
+      }
+
+      return { c: 7, r: 3, kind: 'goal' };
     }
 
-    updateAiHero(dt) {
-      this.aiRoomTimer -= dt;
+    updateSpeedrunAi(dt) {
       this.aiRetargetTimer -= dt;
 
-      if (this.aiPauseTimer > 0) {
-        this.aiPauseTimer -= dt;
-        this.hero.moving = false;
-        return;
+      // Occasional Roc's Feather speedrun micro-hop while sprinting outside boss
+      if (this.hero.moving && this.phase !== 'BOSS_FIGHT') {
+        this.hopTimer -= dt;
+        if (this.hopTimer <= 0) {
+          this.hopTimer = 1.6 + Math.random() * 1.4;
+          this.triggerHop();
+        }
+      }
+
+      // Running slash against nearby enemies / boss without stopping!
+      for (let i = 0; i < this.enemies.length; i += 1) {
+        const en = this.enemies[i];
+        if (!en.dead && Math.hypot(en.x - this.hero.x, en.y - this.hero.y) < 24) {
+          this.hero.facing =
+            Math.abs(en.x - this.hero.x) >= Math.abs(en.y - this.hero.y)
+              ? en.x >= this.hero.x
+                ? 'right'
+                : 'left'
+              : en.y >= this.hero.y
+                ? 'down'
+                : 'up';
+          this.triggerSlash();
+        }
+      }
+
+      if (this.boss && !this.boss.dead && this.boss.dyingTimer <= 0 && this.roomKey === '2,1') {
+        const tail = this.boss.segments[this.boss.segments.length - 1];
+        const nearHead = Math.hypot(this.boss.x - this.hero.x, this.boss.y - this.hero.y) < 26;
+        const nearTail = tail && Math.hypot(tail.x - this.hero.x, tail.y - this.hero.y) < 26;
+        if (nearHead || nearTail) {
+          const tgt = nearTail ? tail : this.boss;
+          this.hero.facing =
+            Math.abs(tgt.x - this.hero.x) >= Math.abs(tgt.y - this.hero.y)
+              ? tgt.x >= this.hero.x
+                ? 'right'
+                : 'left'
+              : tgt.y >= this.hero.y
+                ? 'down'
+                : 'up';
+          this.triggerSlash();
+        }
       }
 
       // Anti-stuck safeguard
-      const moved = Math.hypot(this.hero.x - this.aiLastX, this.hero.y - this.aiLastY);
-      this.aiLastX = this.hero.x;
-      this.aiLastY = this.hero.y;
-      if (moved < 0.12 && this.aiPath.length > 0) {
+      if (Math.hypot(this.hero.x - this.aiLastX, this.hero.y - this.aiLastY) < 0.15) {
         this.aiStuckTimer += dt;
-        if (this.aiStuckTimer > 1.1) {
+        if (this.aiStuckTimer > 0.9) {
           this.aiPath = [];
           this.aiTarget = null;
           this.aiRetargetTimer = 0;
@@ -1376,62 +1877,37 @@
       } else {
         this.aiStuckTimer = 0;
       }
+      this.aiLastX = this.hero.x;
+      this.aiLastY = this.hero.y;
 
-      // Reactive sword slash against any nearby enemy or blocking bush
-      for (let i = 0; i < this.enemies.length; i += 1) {
-        const en = this.enemies[i];
-        if (en.dead) continue;
-        const dist = Math.hypot(en.x - this.hero.x, en.y - this.hero.y);
-        if (dist < 22) {
-          if (Math.abs(en.x - this.hero.x) >= Math.abs(en.y - this.hero.y)) {
-            this.hero.facing = en.x >= this.hero.x ? 'right' : 'left';
-          } else {
-            this.hero.facing = en.y >= this.hero.y ? 'down' : 'up';
-          }
-          this.triggerSlash();
-          this.hero.moving = false;
-          return;
+      const shouldRepath = !this.aiTarget || this.aiRetargetTimer <= 0 || (this.aiPath.length === 0 && this.aiTarget.kind !== 'exit');
+      if (shouldRepath) {
+        this.aiTarget = this.chooseSpeedrunTarget();
+        if (this.aiTarget) {
+          this.aiPath = this.findPath(
+            Math.floor(this.hero.x / TILE),
+            Math.floor(this.hero.y / TILE),
+            this.aiTarget.c,
+            this.aiTarget.r
+          );
+          this.aiRetargetTimer =
+            this.aiTarget.kind === 'boss' ? 0.25 : this.aiTarget.kind === 'exit' ? 8.0 : 1.8;
         }
       }
 
-      if (!this.aiTarget || this.aiRetargetTimer <= 0 || this.aiPath.length === 0) {
-        this.aiTarget = this.chooseAiTarget();
-        const hc = Math.floor(this.hero.x / TILE);
-        const hr = Math.floor(this.hero.y / TILE);
-        this.aiPath = this.findPath(
-          hc,
-          hr,
-          this.aiTarget.c,
-          this.aiTarget.r,
-          this.aiTarget.kind === 'bush'
-        );
-        this.aiRetargetTimer =
-          this.aiTarget.kind === 'enemy'
-            ? 0.55
-            : this.aiTarget.kind === 'exit'
-              ? 8.0
-              : 2.2;
-        if (this.aiPath.length === 0 && this.aiTarget.kind !== 'exit') {
-          this.aiPauseTimer = 0.7;
-          this.hero.moving = false;
-          return;
-        }
-      }
-
-      // If exiting, walk right off the edge once on exit tile
+      // Exit off screen edge once standing on the exit tile
       if (this.aiTarget && this.aiTarget.kind === 'exit' && this.aiPath.length === 0) {
-        const { dx, dy } = dirVec(
+        const dirName =
           this.aiTarget.exitDir === 'E'
             ? 'right'
             : this.aiTarget.exitDir === 'W'
               ? 'left'
               : this.aiTarget.exitDir === 'S'
                 ? 'down'
-                : 'up'
-        );
-        this.hero.facing =
-          dx > 0 ? 'right' : dx < 0 ? 'left' : dy > 0 ? 'down' : 'up';
-        this.moveHeroBy(dx * this.hero.speed * dt, dy * this.hero.speed * dt);
+                : 'up';
+        const { dx, dy } = dirVec(dirName);
+        this.hero.facing = dirName;
+        this.moveHeroBy(dx * this.currentSpeed() * dt, dy * this.currentSpeed() * dt);
         this.hero.moving = true;
         return;
       }
@@ -1442,44 +1918,94 @@
         return;
       }
 
-      // Slash bush right before stepping onto it
-      if (SLASHABLE.has(this.tileAt(next.c, next.r))) {
-        const tx = next.c * TILE + 8;
-        const ty = next.r * TILE + 8;
-        if (Math.abs(tx - this.hero.x) >= Math.abs(ty - this.hero.y)) {
-          this.hero.facing = tx >= this.hero.x ? 'right' : 'left';
-        } else {
-          this.hero.facing = ty >= this.hero.y ? 'down' : 'up';
-        }
-        this.triggerSlash();
-        this.aiPath.shift();
-        this.aiPauseTimer = 0.35;
-        return;
-      }
-
       const tx = next.c * TILE + 8;
       const ty = next.r * TILE + 8;
       const dx = tx - this.hero.x;
       const dy = ty - this.hero.y;
       const dist = Math.hypot(dx, dy);
 
-      if (dist < 2.5) {
+      if (SLASHABLE.has(this.tileAt(next.c, next.r)) && dist < 19) {
+        this.hero.facing =
+          Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'down' : 'up';
+        this.triggerSlash();
+      }
+
+      if (dist < 3.0) {
         this.aiPath.shift();
-        if (this.aiPath.length === 0 && this.aiTarget && this.aiTarget.kind === 'landmark') {
-          this.aiPauseTimer = 1.4;
+        return;
+      }
+
+      this.hero.facing =
+        Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+
+      const step = Math.min(dist, this.currentSpeed() * dt);
+      this.moveHeroBy((dx / dist) * step, (dy / dist) * step);
+      this.hero.moving = true;
+    }
+
+    updateBoss(dt) {
+      const boss = this.boss;
+      if (!boss || boss.dead) return;
+      boss.flash = Math.max(0, boss.flash - dt);
+      boss.hitCooldown = Math.max(0, boss.hitCooldown - dt);
+
+      if (boss.dyingTimer > 0) {
+        boss.dyingTimer -= dt;
+        const expectedPuffs = Math.floor((1.1 - boss.dyingTimer) / 0.16);
+        if (expectedPuffs > boss.puffIndex) {
+          boss.puffIndex = expectedPuffs;
+          const seg = boss.segments[Math.min(boss.segments.length - 1, expectedPuffs % boss.segments.length)] || boss;
+          this.effects.push({ type: 'puff', x: seg.x, y: seg.y, vx: 0, vy: 0, life: 0.36, maxLife: 0.36 });
+        }
+        if (boss.dyingTimer <= 0) {
+          boss.dead = true;
+          this.instrumentDrop = { x: 7.5 * TILE, y: 4.0 * TILE };
+          this.phase = 'GET_INSTRUMENT';
+          this.aiPath = [];
+          this.aiTarget = null;
+          this.rupees = Math.min(999, this.rupees + 50);
+          for (let i = 0; i < 6; i += 1) {
+            this.effects.push({
+              type: 'sparkle',
+              x: 7.5 * TILE + (Math.random() - 0.5) * 28,
+              y: 4.0 * TILE + (Math.random() - 0.5) * 24,
+              vx: 0,
+              vy: -14,
+              life: 0.48,
+              maxLife: 0.48,
+            });
+          }
         }
         return;
       }
 
-      if (Math.abs(dx) >= Math.abs(dy)) {
-        this.hero.facing = dx > 0 ? 'right' : 'left';
-      } else {
-        this.hero.facing = dy > 0 ? 'down' : 'up';
+      // Winding Moldorm motion inside arena bounds
+      boss.turnTimer -= dt;
+      if (boss.turnTimer <= 0) {
+        boss.turnTimer = 0.35 + Math.random() * 0.5;
+        boss.angle += (Math.random() - 0.5) * 2.2;
       }
 
-      const step = Math.min(dist, this.hero.speed * dt);
-      this.moveHeroBy((dx / dist) * step, (dy / dist) * step);
-      this.hero.moving = true;
+      const nx = boss.x + Math.cos(boss.angle) * boss.speed * dt;
+      const ny = boss.y + Math.sin(boss.angle) * boss.speed * dt;
+      if (nx < 34 || nx > PLAY_W - 34) {
+        boss.angle = Math.PI - boss.angle;
+      } else {
+        boss.x = nx;
+      }
+      if (ny < 30 || ny > PLAY_H - 30) {
+        boss.angle = -boss.angle;
+      } else {
+        boss.y = ny;
+      }
+
+      boss.history.unshift({ x: boss.x, y: boss.y });
+      if (boss.history.length > 50) boss.history.pop();
+      for (let i = 0; i < boss.segments.length; i += 1) {
+        const idx = Math.min(boss.history.length - 1, (i + 1) * 7);
+        boss.segments[i].x = boss.history[idx].x;
+        boss.segments[i].y = boss.history[idx].y;
+      }
     }
 
     updateEnemies(dt) {
@@ -1510,13 +2036,7 @@
 
         const nx = en.x + en.vx * dt;
         const ny = en.y + en.vy * dt;
-        if (
-          nx > 12 &&
-          nx < PLAY_W - 12 &&
-          ny > 12 &&
-          ny < PLAY_H - 12 &&
-          !this.isSolidWorldPos(nx, ny)
-        ) {
+        if (nx > 12 && nx < PLAY_W - 12 && ny > 12 && ny < PLAY_H - 12 && !this.isSolidWorldPos(nx, ny)) {
           en.x = nx;
           en.y = ny;
         } else {
@@ -1524,19 +2044,12 @@
           en.vy *= -1;
         }
 
-        // Occasional pebble projectile from woodland beetle
         if (en.type === 'beetle') {
           en.shootTimer -= dt;
           if (en.shootTimer <= 0) {
             en.shootTimer = 3.2 + Math.random() * 2.0;
             const ang = Math.atan2(this.hero.y - en.y, this.hero.x - en.x);
-            this.projectiles.push({
-              x: en.x,
-              y: en.y,
-              vx: Math.cos(ang) * 52,
-              vy: Math.sin(ang) * 52,
-              life: 2.2,
-            });
+            this.projectiles.push({ x: en.x, y: en.y, vx: Math.cos(ang) * 52, vy: Math.sin(ang) * 52, life: 2.0 });
           }
         }
       }
@@ -1591,23 +2104,11 @@
           this.drops.splice(i, 1);
           continue;
         }
-        if (Math.hypot(d.x - this.hero.x, d.y - this.hero.y) < 13) {
-          if (d.type === 'heart') {
-            this.hearts = Math.min(5, this.hearts + 1);
-          } else if (d.type === 'rupeeBlue') {
-            this.rupees = Math.min(999, this.rupees + 5);
-          } else {
-            this.rupees = Math.min(999, this.rupees + 1);
-          }
-          this.effects.push({
-            type: 'sparkle',
-            x: d.x,
-            y: d.y - 3,
-            vx: 0,
-            vy: -12,
-            life: 0.36,
-            maxLife: 0.36,
-          });
+        if (Math.hypot(d.x - this.hero.x, d.y - this.hero.y) < 16) {
+          if (d.type === 'heart') this.hearts = Math.min(5, this.hearts + 1);
+          else if (d.type === 'rupeeBlue') this.rupees = Math.min(999, this.rupees + 5);
+          else this.rupees = Math.min(999, this.rupees + 1);
+          this.effects.push({ type: 'sparkle', x: d.x, y: d.y - 3, vx: 0, vy: -12, life: 0.34, maxLife: 0.34 });
           this.drops.splice(i, 1);
         }
       }
@@ -1619,9 +2120,7 @@
         fx.life -= dt;
         fx.x += fx.vx * dt;
         fx.y += fx.vy * dt;
-        if (fx.life <= 0) {
-          this.effects.splice(i, 1);
-        }
+        if (fx.life <= 0) this.effects.splice(i, 1);
       }
     }
 
@@ -1629,15 +2128,25 @@
       ctx.imageSmoothingEnabled = false;
       for (let r = 0; r < ROWS; r += 1) {
         for (let c = 0; c < COLS; c += 1) {
-          drawTile(ctx, this.grid[r][c], c, r, this.time);
+          drawTile(ctx, this.grid[r][c], c, r, this.time, this);
         }
+      }
+
+      if (this.roomKey === '2,0') {
+        const crackPhase = this.phase === 'FINALE' ? Math.min(1, this.finaleTimer / 2.2) : 0;
+        drawWindFishEgg(ctx, this.time, crackPhase);
+      }
+      if (this.roomKey === '0,1' && !this.hasSword) {
+        drawBeachSword(ctx, 11.5 * TILE, 3.5 * TILE, this.time);
+      }
+      if (this.roomKey === '2,1' && this.instrumentDrop) {
+        drawInstrument(ctx, this.instrumentDrop.x, this.instrumentDrop.y, this.time);
       }
 
       for (let i = 0; i < this.drops.length; i += 1) {
         drawDrop(ctx, this.drops[i], this.time);
       }
 
-      // Draw enemies, critters, and hero sorted by Y for crisp overlap
       const drawables = [];
       for (let i = 0; i < this.critters.length; i += 1) {
         const cr = this.critters[i];
@@ -1647,34 +2156,26 @@
       }
       for (let i = 0; i < this.enemies.length; i += 1) {
         const en = this.enemies[i];
-        if (!en.dead) {
-          drawables.push({ y: en.y, fn: () => drawEnemy(ctx, en, this.time) });
-        }
+        if (!en.dead) drawables.push({ y: en.y, fn: () => drawEnemy(ctx, en, this.time) });
       }
-      drawables.push({ y: this.hero.y, fn: () => drawHero(ctx, this.hero, this.time) });
+      if (this.boss && !this.boss.dead) {
+        drawables.push({ y: this.boss.y, fn: () => drawBoss(ctx, this.boss, this.time) });
+      }
+      drawables.push({ y: this.hero.y, fn: () => drawHero(ctx, this.hero, this, this.time) });
       drawables.sort((a, b) => a.y - b.y);
-      for (let i = 0; i < drawables.length; i += 1) {
-        drawables[i].fn();
-      }
+      for (let i = 0; i < drawables.length; i += 1) drawables[i].fn();
 
-      // Projectiles
       for (let i = 0; i < this.projectiles.length; i += 1) {
         const pr = this.projectiles[i];
         pxRect(ctx, pr.x - 2, pr.y - 2, 4, 4, PAL.ink);
         pxRect(ctx, pr.x - 1, pr.y - 1, 2, 2, '#f4c869');
       }
-
-      // Effects
       for (let i = 0; i < this.effects.length; i += 1) {
         drawEffect(ctx, this.effects[i]);
       }
-
-      // Airborne critters above hero
       for (let i = 0; i < this.critters.length; i += 1) {
         const cr = this.critters[i];
-        if (cr.type === 'seagull' || cr.type === 'butterfly') {
-          drawCritter(ctx, cr, this.time);
-        }
+        if (cr.type === 'seagull' || cr.type === 'butterfly') drawCritter(ctx, cr, this.time);
       }
     }
 
@@ -1685,7 +2186,6 @@
       bCtx.imageSmoothingEnabled = false;
       if (this.transition) {
         const rawT = Math.min(1, this.transition.t);
-        // Smooth easeInOut
         const e = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
         const dir = this.transition.dir;
         if (dir === 'E') {
@@ -1709,9 +2209,13 @@
         bCtx.drawImage(this.playCanvas, 0, 0);
       }
 
+      if (this.fadeFlash > 0) {
+        bCtx.fillStyle = `rgba(255, 250, 220, ${(this.fadeFlash * 0.85).toFixed(3)})`;
+        bCtx.fillRect(0, 0, PLAY_W, PLAY_H);
+      }
+
       drawStatusBar(bCtx, this);
 
-      // Blit 256x144 pixel buffer onto target canvas with nearest-neighbor scaling
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       ctx.fillStyle = '#04060d';
@@ -1725,12 +2229,10 @@
       let drawY = 0;
 
       if (viewAspect >= targetAspect) {
-        // Wider than 16:9: cover horizontally
         drawW = width;
         drawH = width / targetAspect;
         drawY = (height - drawH) * 0.5;
       } else {
-        // Narrower / portrait: fit height and pan horizontally around hero
         drawH = height;
         drawW = height * targetAspect;
         const heroNorm = Math.max(0, Math.min(1, this.hero.x / PLAY_W));
@@ -1749,7 +2251,6 @@
         Math.round(drawH)
       );
 
-      // Subtle retro dim overlay when AlwaysOn is paused
       if (!isAwake) {
         ctx.fillStyle = 'rgba(4, 6, 13, 0.52)';
         ctx.fillRect(0, 0, width, height);

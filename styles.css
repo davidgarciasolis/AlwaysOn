@@ -75,9 +75,9 @@ body {
     to bottom,
     transparent 0px,
     transparent 2px,
-    rgba(255, 255, 255, 0.026) 3px
+    rgba(255, 255, 255, 0.022) 3px
   );
-  opacity: 0.7;
+  opacity: 0.65;
 }
 
 /* Keep pipVideo rendered (never display:none) so browsers permit Video PiP */
@@ -93,14 +93,15 @@ body {
   z-index: -1;
 }
 
-/* Full-viewport video-player HUD layer */
+/* Full-viewport video-player HUD layer (100% open center) */
 .hud-layer {
   position: fixed;
   inset: 0;
   z-index: 2;
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  padding: clamp(14px, 2.6vh, 26px) clamp(16px, 2.8vw, 32px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(14px, 2.4vh, 24px) clamp(16px, 2.8vw, 32px);
   pointer-events: none;
 }
 
@@ -176,7 +177,7 @@ body[data-awake="false"] .cb {
 .status-badge,
 .engine-chip,
 .local-hint,
-.hud-clock {
+.countdown-chip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -245,59 +246,12 @@ body[data-awake="false"] .engine-chip {
   cursor: help;
 }
 
-.hud-clock {
-  color: var(--text);
-  border-color: rgba(0, 240, 255, 0.2);
-  font-size: 0.82rem;
-  letter-spacing: 0.06em;
-}
-
-/* Floating center readout (NO card box) */
-.hud-center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 8px;
-  pointer-events: none;
-  user-select: none;
-  transition: opacity 0.45s var(--ease), transform 0.45s var(--ease);
-}
-
-.hud-timer {
-  font-size: clamp(2.8rem, 8.6vw, 5.4rem);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.04em;
-  color: #f0fbff;
-  text-shadow:
-    0 0 22px rgba(0, 240, 255, 0.34),
-    0 2px 18px rgba(0, 0, 0, 0.82);
-  transition: color 0.35s var(--ease), text-shadow 0.35s var(--ease);
-}
-
-body[data-awake="false"] .hud-timer {
-  color: rgba(255, 224, 180, 0.88);
-  text-shadow:
-    0 0 18px rgba(255, 174, 66, 0.25),
-    0 2px 18px rgba(0, 0, 0, 0.82);
-}
-
-.hud-sub {
-  margin: 0;
-  font-size: clamp(0.72rem, 1.3vw, 0.86rem);
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgba(57, 255, 182, 0.94);
-  text-shadow:
-    0 1px 4px rgba(0, 0, 0, 0.95),
-    0 2px 12px rgba(0, 0, 0, 0.9);
-}
-
-body[data-awake="false"] .hud-sub {
-  color: rgba(255, 174, 66, 0.9);
+.countdown-chip {
+  color: var(--cyan);
+  border-color: rgba(0, 240, 255, 0.34);
+  background: rgba(0, 240, 255, 0.1);
+  font-size: 0.72rem;
+  padding: 0 9px;
 }
 
 /* Bottom floating player dock */
@@ -311,7 +265,7 @@ body[data-awake="false"] .hud-sub {
 }
 
 .hud-dock {
-  width: min(100%, 1080px);
+  width: min(100%, 1120px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -506,18 +460,18 @@ body[data-awake="true"] .power-btn:hover {
   gap: 4px 10px;
   font-size: 0.67rem;
   letter-spacing: 0.08em;
-  color: var(--text-dim);
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+  color: rgba(226, 242, 255, 0.78);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 2px 10px rgba(0, 0, 0, 0.95);
   pointer-events: none;
 }
 
 .hud-shortcuts kbd {
   font-family: inherit;
-  color: rgba(0, 240, 255, 0.72);
+  color: var(--cyan);
 }
 
 .sep {
-  opacity: 0.45;
+  opacity: 0.55;
 }
 
 /* Auto-hidden HUD state (video-player / screensaver behavior) */
@@ -541,16 +495,6 @@ body.hud-hidden .hud-dock {
   pointer-events: none;
 }
 
-body.hud-hidden .hud-center {
-  opacity: 0;
-  transform: scale(0.985);
-}
-
-body.hud-hidden.pin-clock .hud-center {
-  opacity: 0.72;
-  transform: scale(1);
-}
-
 body.hud-hidden[data-awake="true"],
 body.hud-hidden[data-awake="true"] #bgCanvas {
   cursor: none;
@@ -560,7 +504,7 @@ body.hud-hidden[data-awake="true"] #bgCanvas {
 .toast {
   position: fixed;
   left: 50%;
-  top: 66px;
+  top: 64px;
   z-index: 10;
   max-width: min(92vw, 460px);
   padding: 8px 14px;
@@ -603,7 +547,7 @@ button:focus-visible {
 }
 
 /* Responsive layout */
-@media (max-width: 920px) {
+@media (max-width: 960px) {
   .hud-dock {
     flex-wrap: wrap;
     justify-content: center;
@@ -633,10 +577,6 @@ button:focus-visible {
     padding: 0 8px;
     font-size: 0.7rem;
   }
-
-  .hud-clock {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -646,7 +586,6 @@ button:focus-visible {
 
   .corner-brackets,
   .hud-topbar,
-  .hud-center,
   .hud-bottom,
   .toast,
   .hud-btn,
