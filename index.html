@@ -12,6 +12,7 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%2304060d'/%3E%3Cpath d='M12 22V12h10M42 12h10v10M52 42v10H42M22 52H12V42' fill='none' stroke='%2300f0ff' stroke-width='4' stroke-linecap='square'/%3E%3Ccircle cx='32' cy='32' r='8' fill='%2339ffb6'/%3E%3Ccircle cx='32' cy='32' r='15' fill='none' stroke='%2339ffb6' stroke-width='2' opacity='0.45'/%3E%3C/svg%3E"
     />
     <link rel="stylesheet" href="styles.css" />
+    <script src="island.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body data-awake="false">
@@ -110,10 +111,11 @@
 
           <div class="dock-group dock-center">
             <div id="sceneSelector" class="seg-group" role="group" aria-label="Escena de fondo">
-              <button class="seg-btn is-active" type="button" data-scene="rain" aria-pressed="true" title="Lluvia neón (1)">Lluvia</button>
-              <button class="seg-btn" type="button" data-scene="ripples" aria-pressed="false" title="Ondas en agua (2)">Ondas</button>
-              <button class="seg-btn" type="button" data-scene="window" aria-pressed="false" title="Cristal con lluvia y bokeh (3)">Cristal</button>
-              <button class="seg-btn" type="button" data-scene="nightsky" aria-pressed="false" title="Cielo nocturno (4)">Cielo</button>
+              <button class="seg-btn is-active" type="button" data-scene="island" aria-pressed="true" title="Gameplay estilo Link's Awakening (1)">Isla DX</button>
+              <button class="seg-btn" type="button" data-scene="rain" aria-pressed="false" title="Lluvia neón (2)">Lluvia</button>
+              <button class="seg-btn" type="button" data-scene="ripples" aria-pressed="false" title="Ondas en agua (3)">Ondas</button>
+              <button class="seg-btn" type="button" data-scene="window" aria-pressed="false" title="Cristal con lluvia y bokeh (4)">Cristal</button>
+              <button class="seg-btn" type="button" data-scene="nightsky" aria-pressed="false" title="Cielo nocturno (5)">Cielo</button>
             </div>
           </div>
 
@@ -136,9 +138,11 @@
         <footer class="hud-shortcuts" aria-label="Atajos de teclado">
           <span><kbd>[ESPACIO]</kbd> PLAY/PAUSA</span>
           <span class="sep" aria-hidden="true">·</span>
+          <span><kbd>[↑↓←→ / Z]</kbd> JUGAR</span>
+          <span class="sep" aria-hidden="true">·</span>
           <span><kbd>[P]</kbd> PIP</span>
           <span class="sep" aria-hidden="true">·</span>
-          <span><kbd>[1-4]</kbd> ESCENA</span>
+          <span><kbd>[1-5]</kbd> ESCENA</span>
           <span class="sep" aria-hidden="true">·</span>
           <span><kbd>[C]</kbd> FIJAR RELOJ</span>
           <span class="sep" aria-hidden="true">·</span>

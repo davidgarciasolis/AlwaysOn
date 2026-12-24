@@ -287,11 +287,13 @@ body[data-awake="false"] .hud-timer {
 .hud-sub {
   margin: 0;
   font-size: clamp(0.72rem, 1.3vw, 0.86rem);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(57, 255, 182, 0.88);
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+  color: rgba(57, 255, 182, 0.94);
+  text-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.95),
+    0 2px 12px rgba(0, 0, 0, 0.9);
 }
 
 body[data-awake="false"] .hud-sub {

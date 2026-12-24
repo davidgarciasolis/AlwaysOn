@@ -1,20 +1,22 @@
 (function () {
   'use strict';
 
-  const SCENES = ['rain', 'ripples', 'window', 'nightsky'];
+  const SCENES = ['island', 'rain', 'ripples', 'window', 'nightsky'];
   const SCENE_LABELS = {
+    island: 'Isla DX',
     rain: 'Lluvia',
     ripples: 'Ondas',
     window: 'Cristal',
     nightsky: 'Cielo',
   };
   const SCENE_FULL_LABELS = {
+    island: "Isla DX · Link's Awakening",
     rain: 'Lluvia neón',
     ripples: 'Ondas en agua',
     window: 'Cristal con lluvia',
     nightsky: 'Cielo nocturno',
   };
-  const STORAGE_SCENE_KEY = 'alwayson.scene';
+  const STORAGE_SCENE_KEY = 'alwayson.scene.v2';
   const STORAGE_PIN_CLOCK_KEY = 'alwayson.pinClock';
   const HUD_IDLE_MS = 2800;
 
@@ -77,7 +79,7 @@
     if (saved && SCENES.includes(saved)) {
       return saved;
     }
-    return 'rain';
+    return 'island';
   }
 
   function loadInitialPinClock() {
@@ -103,7 +105,7 @@
       this.canvas = options.canvas;
       this.ctx = this.canvas.getContext('2d', { alpha: false });
       this.compact = Boolean(options.compact);
-      this.scene = SCENES.includes(options.scene) ? options.scene : 'rain';
+      this.scene = SCENES.includes(options.scene) ? options.scene : 'island';
       this.isAwake = Boolean(options.isAwake);
       this.energy = this.isAwake ? 1.0 : 0.26;
       this.width = 1;
@@ -129,6 +131,11 @@
       this.ridgePointsFront = [];
       this.shootingStar = null;
       this.shootingTimer = 2.6;
+
+      this.island =
+        window.AlwaysOnIsland && typeof window.AlwaysOnIsland.IslandWorld === 'function'
+          ? new window.AlwaysOnIsland.IslandWorld({ compact: this.compact })
+          : null;
 
       this.seedDynamicPools();
       this.layoutStaticGeometry();
@@ -443,6 +450,14 @@
 
       ctx.globalCompositeOperation = 'source-over';
       switch (this.scene) {
+        case 'island':
+          if (this.island) {
+            this.island.update(dt * motion, this.isAwake);
+            this.island.render(ctx, w, h, this.isAwake);
+          } else {
+            this.drawRainScene(ctx, w, h, dt, motion);
+          }
+          break;
         case 'ripples':
           this.drawRipplesScene(ctx, w, h, dt, motion);
           break;
@@ -2477,8 +2492,39 @@
           target.isContentEditable);
       if (isEditable) return;
 
-      revealHud();
       const key = e.key.toLowerCase();
+
+      // Optional live manual controls for Isla DX scene (don't flash HUD on each step)
+      if (state.scene === 'island' && bgRenderer.island) {
+        const dirMap = {
+          arrowup: 'up',
+          arrowdown: 'down',
+          arrowleft: 'left',
+          arrowright: 'right',
+          w: 'up',
+          s: 'down',
+          a: 'left',
+          d: 'right',
+        };
+        if (dirMap[key]) {
+          e.preventDefault();
+          const entered = bgRenderer.island.handleInput('key', dirMap[key], true);
+          if (entered) {
+            showToast('CONTROL MANUAL · FLECHAS/WASD + Z', 2200);
+          }
+          return;
+        }
+        if (key === 'z' || key === 'x' || (key === 'enter' && !(target instanceof HTMLElement && target.closest('button, a')))) {
+          e.preventDefault();
+          const entered = bgRenderer.island.handleInput('slash');
+          if (entered) {
+            showToast('CONTROL MANUAL · FLECHAS/WASD + Z', 2200);
+          }
+          return;
+        }
+      }
+
+      revealHud();
 
       if (e.code === 'Space') {
         const isInteractive =
@@ -2494,14 +2540,17 @@
         togglePrimaryPip();
       } else if (key === '1') {
         e.preventDefault();
-        setScene('rain', false);
+        setScene('island', false);
       } else if (key === '2') {
         e.preventDefault();
-        setScene('ripples', false);
+        setScene('rain', false);
       } else if (key === '3') {
         e.preventDefault();
-        setScene('window', false);
+        setScene('ripples', false);
       } else if (key === '4') {
+        e.preventDefault();
+        setScene('window', false);
+      } else if (key === '5') {
         e.preventDefault();
         setScene('nightsky', false);
       } else if (key === 't') {
@@ -2516,6 +2565,30 @@
         toggleFullscreen();
       } else if (key === 'escape') {
         revealHud();
+      }
+    });
+
+    document.addEventListener('keyup', (e) => {
+      if (state.scene !== 'island' || !bgRenderer.island) return;
+      const key = e.key.toLowerCase();
+      const dirMap = {
+        arrowup: 'up',
+        arrowdown: 'down',
+        arrowleft: 'left',
+        arrowright: 'right',
+        w: 'up',
+        s: 'down',
+        a: 'left',
+        d: 'right',
+      };
+      if (dirMap[key]) {
+        bgRenderer.island.handleInput('key', dirMap[key], false);
+      }
+    });
+
+    window.addEventListener('blur', () => {
+      if (bgRenderer.island) {
+        bgRenderer.island.handleInput('clear');
       }
     });
 
