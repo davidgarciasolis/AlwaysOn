@@ -28,6 +28,7 @@
     WARP_POS_BASE: 0xd416,
     ROOM_OBJECTS: 0xd711,
     OW_ROOM_STATUS: 0xd800,
+    INDOOR1_ROOM_STATUS: 0xd900,
 
     SLOT_B: 0xdb00,
     SLOT_A: 0xdb01,
@@ -44,6 +45,9 @@
     HEALTH: 0xdb5a,
     MAX_HEARTS: 0xdb5b,
     HAS_INSTRUMENT1: 0xdb65,
+    HAS_DUNGEON_MAP: 0xdbcc,
+    HAS_COMPASS: 0xdbcd,
+    HAS_STONE_BEAK: 0xdbce,
     HAS_BOSS_KEY: 0xdbcf,
     SMALL_KEYS: 0xdbd0,
     FILE1_HEALTH: 0xdc06,
@@ -53,6 +57,7 @@
     LINK_ANIM: 0xff9d,
     LINK_DIR: 0xff9e,
     LINK_BLOCKED: 0xffa1,
+    LINK_Z: 0xffa2,
     BUTTONS_DELAY: 0xffb5,
     MAP_ROOM: 0xfff6,
     MAP_ID: 0xfff7,
@@ -264,15 +269,34 @@
     return !isIndoor && (tileId === 0x5c || tileId === 0xd3);
   }
 
-  function isTileWalkable(phys, tileId, isIndoor, allowBush, allowKeyhole, allowLockedDoor) {
+  function isTileWalkable(
+    phys,
+    tileId,
+    isIndoor,
+    allowBush,
+    allowKeyhole,
+    allowLockedDoor,
+    allowBossDoor,
+    allowKeyBlock,
+    allowPitJump
+  ) {
     if (phys === 0x00 || phys === 0x02 || phys === 0x03 || phys === 0x05 || phys === 0x06 || phys === 0x0a) {
       return true;
     }
     if (phys >= 0x70 && phys <= 0x7f) return true;
+    if (isIndoor && (phys === 0x0b || phys === 0x8a || phys === 0x8b || tileId === 0xbe || tileId === 0xbf)) return true;
     if (allowBush && isCuttableBush(tileId, isIndoor)) return true;
     if (allowKeyhole && phys === 0xc0) return true;
     if (allowLockedDoor && phys >= 0x90 && phys <= 0x93) return true;
+    if (allowBossDoor && ((phys >= 0x99 && phys <= 0x9c) || tileId === 0xa4 || tileId === 0xa5)) return true;
+    if (allowKeyBlock && (phys === 0x98 || tileId === 0xde)) return true;
+    if (allowPitJump && phys === 0x50) return true;
     return false;
+  }
+
+  const CHAPTERS = new Map();
+  function registerChapter(id, handler) {
+    CHAPTERS.set(id, handler);
   }
 
   // ---------------------------------------------------------------------------
@@ -329,12 +353,21 @@
     const calcTy = Math.max(0, Math.min(7, Math.floor(Math.max(0, linkY - 8) / 16)));
     const linkTx = Math.abs(rawTx * 16 + 8 - linkX) > 20 ? calcTx : rawTx;
     const linkTy = Math.abs(rawTy * 16 + 16 - linkY) > 20 ? calcTy : rawTy;
+    const isIndoor = rb(ADDR.IS_INDOOR);
+    const mapId = rb(ADDR.MAP_ID);
+    let d1Status = null;
+    if (isIndoor === 1 && mapId === MAP.TAIL_CAVE) {
+      d1Status = new Uint8Array(32);
+      for (let r = 0; r < 32; r += 1) {
+        d1Status[r] = rb(ADDR.INDOOR1_ROOM_STATUS + r);
+      }
+    }
     return {
       gameplayType: rb(ADDR.GAMEPLAY_TYPE),
       gameplaySubtype: rb(ADDR.GAMEPLAY_SUBTYPE),
-      isIndoor: rb(ADDR.IS_INDOOR),
+      isIndoor,
       mapRoom: rb(ADDR.MAP_ROOM),
-      mapId: rb(ADDR.MAP_ID),
+      mapId,
       isSideScroll: rb(ADDR.IS_SIDESCROLL),
       roomTransition: rb(ADDR.ROOM_TRANSITION),
       dialogState: rb(ADDR.DIALOG_STATE),
@@ -346,6 +379,7 @@
       file1Health: rb(ADDR.FILE1_HEALTH),
       linkX,
       linkY,
+      linkZ: rb(ADDR.LINK_Z),
       linkDir: rb(ADDR.LINK_DIR),
       linkAnim: rb(ADDR.LINK_ANIM),
       linkBlocked: rb(ADDR.LINK_BLOCKED),
@@ -363,6 +397,9 @@
       bombCount: rb(ADDR.BOMB_COUNT),
       tarinFlag: rb(ADDR.TARIN_FLAG),
       hasTailKey: rb(ADDR.HAS_TAIL_KEY),
+      hasDungeonMap: rb(ADDR.HAS_DUNGEON_MAP),
+      hasCompass: rb(ADDR.HAS_COMPASS),
+      hasStoneBeak: rb(ADDR.HAS_STONE_BEAK),
       smallKeys: rb(ADDR.SMALL_KEYS),
       hasBossKey: rb(ADDR.HAS_BOSS_KEY),
       hasInstrument1: rb(ADDR.HAS_INSTRUMENT1),
@@ -370,6 +407,7 @@
       maxHearts: rb(ADDR.MAX_HEARTS),
       roomStatus: rb(ADDR.ROOM_STATUS),
       owTailCaveStatus: rb(ADDR.OW_ROOM_STATUS + 0xd3),
+      d1Status,
       tiles,
       warps,
       entities,
@@ -537,6 +575,9 @@
       const allowBush = Boolean(o.allowBush && gs.swordLevel >= 1);
       const allowKeyhole = Boolean(o.allowKeyhole);
       const allowLockedDoor = Boolean(o.allowLockedDoor && gs.smallKeys > 0);
+      const allowBossDoor = Boolean(o.allowBossDoor && gs.hasBossKey > 0);
+      const allowKeyBlock = Boolean(o.allowKeyBlock && gs.smallKeys > 0);
+      const allowPitJump = Boolean(o.allowPitJump);
       const allowGoalSolid = Boolean(o.allowGoalSolid);
 
       const startIdx = startTy * 10 + startTx;
@@ -592,7 +633,17 @@
           const phys = this._getTilePhysics(gs, tileId);
 
           let stepCost = 1;
-          let passable = isTileWalkable(phys, tileId, gs.isIndoor, allowBush, allowKeyhole, allowLockedDoor);
+          let passable = isTileWalkable(
+            phys,
+            tileId,
+            gs.isIndoor,
+            allowBush,
+            allowKeyhole,
+            allowLockedDoor,
+            allowBossDoor,
+            allowKeyBlock,
+            allowPitJump
+          );
           if (!passable && phys === 0x10 && dy === 1) {
             // Overworld ledge: only jumpable southwards
             passable = true;
@@ -603,6 +654,9 @@
           }
           if (!passable) continue;
 
+          if (allowPitJump && phys === 0x50) {
+            stepCost += 2.5;
+          }
           if (allowBush && isCuttableBush(tileId, gs.isIndoor)) {
             stepCost += 1.5;
           }
@@ -623,10 +677,14 @@
               if (ent.type === ENTITY.BUZZ_BLOB) {
                 if (etx === nx && ety === ny) stepCost += 12;
                 else if (Math.abs(etx - nx) + Math.abs(ety - ny) === 1) stepCost += 5;
-              } else if (ent.type === ENTITY.URCHIN) {
-                if (etx === nx && ety === ny) stepCost += 10;
+              } else if (ent.type === 0x27) {
+                if (etx === nx && ety === ny) stepCost += 12;
                 else if (Math.abs(etx - nx) + Math.abs(ety - ny) === 1) stepCost += 4;
-              } else if (ent.type === ENTITY.GEL) {
+              } else if (ent.type === ENTITY.URCHIN || ent.type === 0x16 || ent.type === 0x17 || ent.type === 0x2c) {
+                if (etx === nx && ety === ny) stepCost += 10;
+                else if (Math.abs(etx - nx) + Math.abs(ety - ny) === 1) stepCost += (ent.type === ENTITY.URCHIN ? 4 : 3);
+              } else if (ent.type === ENTITY.GEL || ent.type === ENTITY.MINI_MOLDORM ||
+                         ent.type === ENTITY.HARDHAT || ent.type === ENTITY.STALFOS_EV) {
                 if (etx === nx && ety === ny) stepCost += 8;
                 else if (Math.abs(etx - nx) + Math.abs(ety - ny) === 1) stepCost += 3;
               } else if (ent.type === ENTITY.FIREBALL || ent.type === ENTITY.OCTOROK_ROCK) {
@@ -915,6 +973,255 @@
       return null;
     }
 
+    _openChest(gs, chest) {
+      if (!chest) return [];
+      const targetX = chest.tx * 16 + 8;
+      const targetY = (chest.ty + 1) * 16 + 10;
+      const belowTile = chest.ty < 7 ? gs.tiles[(chest.ty + 1) * 10 + chest.tx] : 0;
+      const bushBlocking = isCuttableBush(belowTile, gs.isIndoor);
+      if (!bushBlocking && Math.abs(gs.linkX - targetX) <= 5) {
+        if (gs.linkY <= targetY + 1) {
+          const p = this._pulse('a', 3, 18);
+          return p ? ['up', p] : ['up'];
+        }
+        if (gs.linkY <= targetY + 16) {
+          return ['up'];
+        }
+      }
+      return this._navigateToTile(gs, chest.tx, chest.ty + 1, {
+        allowBush: gs.swordLevel >= 1,
+        avoidEntities: false,
+      });
+    }
+
+    _findStairsTile(gs) {
+      for (let ty = 0; ty < 8; ty += 1) {
+        for (let tx = 0; tx < 10; tx += 1) {
+          const tid = gs.tiles[ty * 10 + tx];
+          const phys = this._getTilePhysics(gs, tid);
+          if (tid === 0xbe || tid === 0xbf || phys === 0x03 || phys === 0x02) return { tx, ty };
+        }
+      }
+      return null;
+    }
+
+    _enterStairs(gs, stairs) {
+      if (!stairs) return [];
+      return this._navigateToTile(gs, stairs.tx, stairs.ty, {
+        allowGoalSolid: true,
+        avoidEntities: false,
+      });
+    }
+
+    _findSwitchTile(gs) {
+      for (let ty = 0; ty < 8; ty += 1) {
+        for (let tx = 0; tx < 10; tx += 1) {
+          if (this._getTilePhysics(gs, gs.tiles[ty * 10 + tx]) === 0x05) return { tx, ty };
+        }
+      }
+      return null;
+    }
+
+    _navigateWithFeather(gs, targetTx, targetTy, opts) {
+      const o = Object.assign({}, opts || {}, { allowPitJump: true });
+      const featherBtn = this._itemButton(gs, ITEM.ROCS_FEATHER);
+      const path = this._findPath(gs, targetTx, targetTy, o);
+      if (!path || !path.length) {
+        return this._navigateToTile(gs, targetTx, targetTy, o);
+      }
+      const next = path[0];
+      const nextPhys = this._getTilePhysics(gs, gs.tiles[next.ty * 10 + next.tx]);
+      if (featherBtn && nextPhys === 0x50 && gs.linkZ === 0) {
+        const nx = next.tx * 16 + 8;
+        const ny = next.ty * 16 + 16;
+        const dx = nx - gs.linkX;
+        const dy = ny - gs.linkY;
+        if (next.tx !== gs.linkTx) {
+          if (Math.abs(dy) > 4) return [dy > 0 ? 'down' : 'up'];
+          if (Math.abs(dx) <= 13) return [dx > 0 ? 'right' : 'left', featherBtn];
+          return [dx > 0 ? 'right' : 'left'];
+        } else if (next.ty !== gs.linkTy) {
+          if (Math.abs(dx) > 4) return [dx > 0 ? 'right' : 'left'];
+          if (Math.abs(dy) <= 13) return [dy > 0 ? 'down' : 'up', featherBtn];
+          return [dy > 0 ? 'down' : 'up'];
+        }
+      }
+      return this._navigateToTile(gs, targetTx, targetTy, o);
+    }
+
+    _exitDungeonDoor(gs, dir, opts) {
+      const o = opts || {};
+      const btn = DIR_TO_BTN[dir] || dir;
+      const navOpts = {
+        allowLockedDoor: gs.smallKeys > 0,
+        allowBossDoor: gs.hasBossKey > 0,
+        allowKeyBlock: gs.smallKeys > 0,
+        allowPitJump: Boolean(o.allowPitJump),
+        allowGoalSolid: true,
+      };
+      let best = null;
+      let bestScore = 1e9;
+      const checkTile = (tx, ty) => {
+        const lane = dir === 'north' || dir === 'south' ? tx : ty;
+        if (o.minLane !== undefined && lane < o.minLane) return;
+        if (o.maxLane !== undefined && lane > o.maxLane) return;
+        const tileId = gs.tiles[ty * 10 + tx];
+        const phys = this._getTilePhysics(gs, tileId);
+        if (
+          !isTileWalkable(
+            phys,
+            tileId,
+            1,
+            false,
+            false,
+            gs.smallKeys > 0,
+            gs.hasBossKey > 0,
+            navOpts.allowKeyBlock,
+            navOpts.allowPitJump
+          )
+        ) {
+          return;
+        }
+        const path = this._findPath(gs, tx, ty, navOpts);
+        if (!path) return;
+        const pref = o.preferredLane !== undefined ? Math.abs(lane - o.preferredLane) * 2 : 0;
+        const score = path.length + pref;
+        if (score < bestScore) {
+          bestScore = score;
+          best = { tx, ty, phys };
+        }
+      };
+
+      if (dir === 'north' || dir === 'south') {
+        const ty = dir === 'north' ? 0 : 7;
+        for (let tx = 0; tx < 10; tx += 1) checkTile(tx, ty);
+      } else {
+        const tx = dir === 'west' ? 0 : 9;
+        for (let ty = 0; ty < 8; ty += 1) checkTile(tx, ty);
+      }
+
+      if (!best) return o.strictLane ? [] : [btn];
+
+      // Center cleanly on 2-tile doorway archways (only when both adjacent doorway tiles are walkable)
+      if ((dir === 'north' || dir === 'south') && (best.tx === 4 || best.tx === 5)) {
+        const ty = dir === 'north' ? 0 : 7;
+        const t4 = gs.tiles[ty * 10 + 4];
+        const t5 = gs.tiles[ty * 10 + 5];
+        const twoWide =
+          isTileWalkable(this._getTilePhysics(gs, t4), t4, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump) &&
+          isTileWalkable(this._getTilePhysics(gs, t5), t5, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump);
+        if (twoWide) {
+          const centerX = 80;
+          const atEdge = dir === 'north' ? gs.linkTy <= 1 : gs.linkTy >= 6;
+          if (atEdge && Math.abs(gs.linkX - centerX) <= 3) return [btn];
+          if (atEdge && Math.abs(gs.linkX - centerX) <= 14) {
+            return [gs.linkX < centerX ? 'right' : 'left'];
+          }
+        }
+      } else if ((dir === 'west' || dir === 'east') && (best.ty === 3 || best.ty === 4)) {
+        const tx = dir === 'west' ? 0 : 9;
+        const t3 = gs.tiles[3 * 10 + tx];
+        const t4 = gs.tiles[4 * 10 + tx];
+        const twoTall =
+          isTileWalkable(this._getTilePhysics(gs, t3), t3, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump) &&
+          isTileWalkable(this._getTilePhysics(gs, t4), t4, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump);
+        if (twoTall) {
+          const centerY = 72;
+          const atEdge = dir === 'west' ? gs.linkTx <= 1 : gs.linkTx >= 8;
+          if (atEdge && Math.abs(gs.linkY - centerY) <= 3) return [btn];
+          if (atEdge && Math.abs(gs.linkY - centerY) <= 14) {
+            return [gs.linkY < centerY ? 'down' : 'up'];
+          }
+        }
+      }
+
+      const txPx = best.tx * 16 + 8;
+      const tyPx = best.ty * 16 + 16;
+      if (Math.abs(gs.linkX - txPx) <= 8 && Math.abs(gs.linkY - tyPx) <= 10) {
+        return [btn];
+      }
+      const nav = navOpts.allowPitJump
+        ? this._navigateWithFeather(gs, best.tx, best.ty, navOpts)
+        : this._navigateToTile(gs, best.tx, best.ty, navOpts);
+      return nav.length ? nav : [btn];
+    }
+
+    _combatClearRoom(gs, opts) {
+      const o = opts || {};
+      const swordBtn = this._itemButton(gs, ITEM.SWORD);
+      if (!swordBtn) {
+        const eq = this._ensureEquipped(gs, ITEM.SWORD, 'a');
+        return eq.buttons;
+      }
+      const filterTypes = o.targetTypes || null;
+      let best = null;
+      let bestDist = 1e9;
+      for (let i = 0; i < gs.entities.length; i += 1) {
+        const e = gs.entities[i];
+        if (e.type === 0x61 || e.type === 0x42 || e.type === 0x27 || e.type === 0x9b) continue;
+        if (filterTypes ? !filterTypes.has(e.type) : !HOSTILE_SWORD_ENTITIES.has(e.type)) continue;
+        const d = Math.hypot(e.x - gs.linkX, e.y - gs.linkY);
+        if (d < bestDist) {
+          bestDist = d;
+          best = e;
+        }
+      }
+      if (!best) return null;
+      if (best.type === ENTITY.HARDHAT) {
+        let pit = null;
+        let pitDist = 1e9;
+        for (let ty = 0; ty < 8; ty += 1) {
+          for (let tx = 0; tx < 10; tx += 1) {
+            if (this._getTilePhysics(gs, gs.tiles[ty * 10 + tx]) === 0x50) {
+              const px = tx * 16 + 8;
+              const py = ty * 16 + 16;
+              const pd = Math.hypot(px - best.x, py - best.y);
+              if (pd < pitDist) {
+                pitDist = pd;
+                pit = { x: px, y: py };
+              }
+            }
+          }
+        }
+        if (pit && pitDist > 2) {
+          const vx = pit.x - best.x;
+          const vy = pit.y - best.y;
+          const ux = vx / pitDist;
+          const uy = vy / pitDist;
+          const dx = best.x - gs.linkX;
+          const dy = best.y - gs.linkY;
+          const alignedToPit = dx * ux + dy * uy > 0;
+          if (bestDist <= (o.attackRange || 26) && alignedToPit) {
+            const face = Math.abs(vx) >= Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'down' : 'up');
+            const slash = this._pulse(swordBtn, 3, 10);
+            return slash ? [face, slash] : [face];
+          }
+          const standTx = Math.max(1, Math.min(8, Math.floor((best.x - ux * 20) / 16)));
+          const standTy = Math.max(1, Math.min(6, Math.floor(Math.max(0, best.y - uy * 20 - 8) / 16)));
+          return this._navigateToTile(gs, standTx, standTy, { avoidEntities: false, noSlash: true });
+        }
+      }
+      const dx = best.x - gs.linkX;
+      const dy = best.y - gs.linkY;
+      if (bestDist <= (o.attackRange || 22)) {
+        const face = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+        const slash = this._pulse(swordBtn, 3, 10);
+        return slash ? [face, slash] : [face];
+      }
+      const etx = Math.max(0, Math.min(9, Math.floor(best.x / 16)));
+      const ety = Math.max(0, Math.min(7, Math.floor(Math.max(0, best.y - 8) / 16)));
+      const targetPhys = this._getTilePhysics(gs, gs.tiles[ety * 10 + etx]);
+      const navOpts = { avoidEntities: false, noSlash: true, allowPitJump: Boolean(o.allowPitJump), allowGoalSolid: true };
+      if (!navOpts.allowPitJump && (targetPhys === 0x50 || targetPhys === 0x51) && Math.abs(gs.linkTx - etx) + Math.abs(gs.linkTy - ety) <= 1) {
+        const face = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+        const slash = bestDist <= 28 ? this._pulse(swordBtn, 3, 10) : null;
+        return slash ? [face, slash] : [face];
+      }
+      return navOpts.allowPitJump
+        ? this._navigateWithFeather(gs, etx, ety, navOpts)
+        : this._navigateToTile(gs, etx, ety, navOpts);
+    }
+
     _pushBlockFrom(gs, standTx, standTy, pushBtn) {
       const px = standTx * 16 + 8;
       const py = standTy * 16 + 16;
@@ -1179,6 +1486,16 @@
         if (this.stage === 'M6_UNLOCK_ENTER_D1' && !this._itemButton(gs, ITEM.SHIELD) && this._hasItem(gs, ITEM.SHIELD)) {
           const eq = this._ensureEquipped(gs, ITEM.SHIELD, 'b');
           return eq.buttons.length ? eq.buttons : (activePulse ? [activePulse] : []);
+        }
+        if (this.stage === 'M7_D1_TAIL_CAVE') {
+          if (this._hasItem(gs, ITEM.ROCS_FEATHER) && !this._itemButton(gs, ITEM.ROCS_FEATHER)) {
+            const eq = this._ensureEquipped(gs, ITEM.ROCS_FEATHER, 'b');
+            return eq.buttons.length ? eq.buttons : (activePulse ? [activePulse] : []);
+          }
+          if (!this._itemButton(gs, ITEM.SWORD) && gs.swordLevel >= 1) {
+            const eq = this._ensureEquipped(gs, ITEM.SWORD, 'a');
+            return eq.buttons.length ? eq.buttons : (activePulse ? [activePulse] : []);
+          }
         }
         if (gs.swordLevel >= 1) {
           const eq = this._ensureEquipped(gs, ITEM.SWORD, 'a');
@@ -1496,6 +1813,17 @@
 
       this._recordMilestone('M5_TAIL_KEY', 'Llave de la Cola obtenida', gs);
 
+      if ((gs.hasInstrument1 & 0x02) !== 0) {
+        if (gs.isIndoor === 0) {
+          this._recordMilestone('M7_D1_CLEAR', 'D1 completada (Violonchelo)', gs);
+          this._setStage('M7_D1_CLEAR', 'D1 COMPLETADA · VIOLONCHELO');
+          return [];
+        }
+        // Still in Cello fanfare inside 0x02 — wait cleanly until warp out to overworld 0xD3
+        this._setStage('M7_D1_TAIL_CAVE', 'VIOLONCHELO · SALIENDO D1');
+        return [];
+      }
+
       // M6: Re-equip Sword+Shield -> 0x41 -> 0xD3 -> Unlock Keyhole -> Enter Tail Cave (0x00, 0x17)
       if (!(gs.isIndoor === 1 && gs.mapId === MAP.TAIL_CAVE)) {
         this._setStage('M6_UNLOCK_ENTER_D1', 'ABRIENDO CUEVA COLA');
@@ -1532,18 +1860,16 @@
 
       // M7: Inside Tail Cave (D1)
       this._recordMilestone('M6_ENTER_D1', 'Entrada a Cueva de la Cola (D1)', gs);
-      if ((gs.hasInstrument1 & 0x02) !== 0) {
-        this._recordMilestone('M7_D1_CLEAR', 'D1 completada (Violonchelo)', gs);
-        this._setStage('FASE1_COMPLETADA', 'D1 COMPLETADA');
-        return [];
-      }
-
       this._setStage('M7_D1_TAIL_CAVE', 'MAZMORRA 1 · CUEVA COLA');
       return this._handleD1(gs, activePulse);
     }
 
     _handleD1(gs, activePulse) {
-      // Combat / exploration helper inside Tail Cave rooms (expanded cleanly after live telemetry!)
+      const fn = CHAPTERS.get('D1_TAIL_CAVE');
+      if (fn) {
+        return fn(this, gs, activePulse);
+      }
+      // Fallback if bot/d1-tail-cave.js is not loaded
       const swordBtn = this._itemButton(gs, ITEM.SWORD);
       if (!swordBtn) {
         const eq = this._ensureEquipped(gs, ITEM.SWORD, 'a');
@@ -1553,7 +1879,6 @@
       if (inst) {
         return this._navigateToTile(gs, Math.floor(inst.x / 16), Math.floor((inst.y - 8) / 16), { avoidEntities: false });
       }
-      // Simple entry progression for initial D1 test: go north from entrance (0x17)
       if (gs.mapRoom === 0x17) {
         return this._handleStallRecovery(gs, this._exitRoom(gs, 'north', 4));
       }
@@ -1579,6 +1904,10 @@
     ITEM,
     ENTITY,
     MAP,
+    HOSTILE_SWORD_ENTITIES,
+    isCuttableBush,
+    isTileWalkable,
+    registerChapter,
     readState,
     extractPhysicsTables,
     LadxBot,

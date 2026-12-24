@@ -12,10 +12,35 @@ vm.runInThisContext(fs.readFileSync(path.join(root, 'vendor/gambatte_libretro.cl
 vm.runInThisContext(fs.readFileSync(path.join(root, 'gbc-emulator.js'), 'utf8'));
 vm.runInThisContext(fs.readFileSync(path.join(root, 'gbc-bot.js'), 'utf8'));
 
+// Load modular chapter scripts (bot/*.js) in deterministic order
+const botDir = path.join(root, 'bot');
+if (fs.existsSync(botDir)) {
+  const files = fs
+    .readdirSync(botDir)
+    .filter((f) => f.endsWith('.js'))
+    .sort();
+  for (const file of files) {
+    vm.runInThisContext(fs.readFileSync(path.join(botDir, file), 'utf8'));
+  }
+}
+
 const ROM_NAME =
   "Legend_of_Zelda,_The_-_Link's_Awakening_DX_(USA,_Europe)_(Rev_1)_(SGB_Enhanced)_(GB_Compatible).gbc";
-const maxFrames = Number(process.argv[2] || 45000);
-const dumpTransitions = process.argv.includes('--verbose');
+const CHECKPOINT_DIR = path.join(root, 'roms', '.checkpoints');
+
+const args = process.argv.slice(2);
+const positionalMax = args.find((a) => /^\d+$/.test(a));
+const maxFrames = Number(positionalMax || 45000);
+const dumpTransitions = args.includes('--verbose');
+const dumpRooms = args.includes('--dump-rooms');
+const getArgVal = (prefix) => {
+  const hit = args.find((a) => a.startsWith(prefix));
+  return hit ? hit.slice(prefix.length) : null;
+};
+const targetMilestone =
+  getArgVal('--target=') || (args.includes('--continue-d1') ? 'M7_D1_CLEAR' : 'M6_ENTER_D1');
+const saveCheckpoint = getArgVal('--save-checkpoint=');
+const fromCheckpoint = getArgVal('--from=');
 
 function dumpRoom(gs) {
   const lines = [];
@@ -29,6 +54,21 @@ function dumpRoom(gs) {
   return lines.join('\n');
 }
 
+function dumpRoomWithPhysics(gs, bot) {
+  const lines = [];
+  for (let ty = 0; ty < 8; ty += 1) {
+    const t = [];
+    const p = [];
+    for (let tx = 0; tx < 10; tx += 1) {
+      const id = gs.tiles[ty * 10 + tx];
+      t.push(id.toString(16).padStart(2, '0'));
+      p.push(bot._getTilePhysics(gs, id).toString(16).padStart(2, '0'));
+    }
+    lines.push(`  y=${ty} T: ${t.join(' ')} | P: ${p.join(' ')}`);
+  }
+  return lines.join('\n');
+}
+
 (async () => {
   const romBytes = fs.readFileSync(path.join(root, 'roms', ROM_NAME));
   const runner = new globalThis.AlwaysOnGBC.GambatteRunner();
@@ -36,12 +76,35 @@ function dumpRoom(gs) {
   const bot = globalThis.AlwaysOnBot.createBot(runner.romBytes);
   console.log('Physics table offset:', bot.physics ? '0x' + bot.physics.offset.toString(16) : 'MISSING');
 
-  let lastMilestoneCount = 0;
+  if (fromCheckpoint) {
+    const statePath = path.join(CHECKPOINT_DIR, `${fromCheckpoint}.state`);
+    const metaPath = path.join(CHECKPOINT_DIR, `${fromCheckpoint}.json`);
+    const stateBytes = fs.readFileSync(statePath);
+    if (!runner.unserializeState(new Uint8Array(stateBytes))) {
+      throw new Error(`Failed to load checkpoint state: ${statePath}`);
+    }
+    if (fs.existsSync(metaPath)) {
+      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      if (Array.isArray(meta.milestones)) {
+        for (const m of meta.milestones) {
+          bot.seenMilestones.add(m);
+        }
+        bot.milestonesDone = bot.seenMilestones.size;
+      }
+      console.log(`Loaded checkpoint "${fromCheckpoint}" (${meta.stage}, seeded ${bot.milestonesDone} milestones)`);
+    } else {
+      console.log(`Loaded checkpoint "${fromCheckpoint}"`);
+    }
+    bot.frame = 0;
+  }
+
+  let lastMilestoneCount = bot.milestonesDone;
   let lastStage = '';
   let lastRoomKey = '';
   let lastInvOpen = false;
   let stalledRoomFrames = 0;
-  let prevRoomKey = '';
+  let roomFrames = 0;
+  const dumpedIndoorRooms = new Set();
 
   for (let f = 0; f < maxFrames; f += 1) {
     const gs = bot.tick(runner);
@@ -51,13 +114,33 @@ function dumpRoom(gs) {
     if (roomKey !== lastRoomKey) {
       if (dumpTransitions) {
         console.log(
-          `[f=${f}] ${bot.stage} gp=${gs.gameplayType} in=${gs.isIndoor} map=0x${gs.mapId.toString(16)} rm=0x${gs.mapRoom.toString(16)} link=(${gs.linkX},${gs.linkY}) t=(${gs.linkTx},${gs.linkTy}) sh=${gs.shieldLevel} sw=${gs.swordLevel} toad=${gs.hasToadstool} pow=${gs.powderCount} tarin=${gs.tarinFlag} tk=${gs.hasTailKey} inv=[${gs.slotB.toString(16)},${gs.slotA.toString(16)}|${gs.inv.map((x) => x.toString(16)).join(',')}] cur=${gs.invCursor} ent=${gs.entities.map((e) => `${e.type.toString(16)}@(${e.x},${e.y})`).join(',')}`
+          `[f=${f}] ${bot.stage} gp=${gs.gameplayType} in=${gs.isIndoor} map=0x${gs.mapId.toString(16)} rm=0x${gs.mapRoom.toString(16)} link=(${gs.linkX},${gs.linkY}) t=(${gs.linkTx},${gs.linkTy}) hp=${gs.health} sh=${gs.shieldLevel} sw=${gs.swordLevel} sk=${gs.smallKeys} bk=${gs.hasBossKey} toad=${gs.hasToadstool} pow=${gs.powderCount} tarin=${gs.tarinFlag} tk=${gs.hasTailKey} inv=[${gs.slotB.toString(16)},${gs.slotA.toString(16)}|${gs.inv.map((x) => x.toString(16)).join(',')}] ent=${gs.entities.map((e) => `${e.type.toString(16)}@(${e.x},${e.y})`).join(',')}`
         );
       }
       lastRoomKey = roomKey;
       stalledRoomFrames = 0;
-    } else if (gs.dialogState === 0 && gs.linkBlocked === 0 && gs.roomTransition === 0) {
-      stalledRoomFrames += 1;
+      roomFrames = 0;
+    } else {
+      if (gs.roomTransition === 0) roomFrames += 1;
+      if (gs.dialogState === 0 && gs.linkBlocked < 2 && gs.roomTransition === 0) {
+        stalledRoomFrames += 1;
+      }
+    }
+
+    if (dumpRooms && gs.isIndoor === 1 && gs.roomTransition === 0 && roomFrames >= 20) {
+      const irk = `${gs.mapId.toString(16)}:${gs.mapRoom.toString(16)}`;
+      if (!dumpedIndoorRooms.has(irk)) {
+        dumpedIndoorRooms.add(irk);
+        const wlist = gs.warps
+          .filter((w) => w.pos !== 0xff && (w.map !== 0 || w.room !== 0))
+          .map((w) => ({ t: [w.tx, w.ty], c: w.cat, m: w.map, r: '0x' + w.room.toString(16), dst: [w.dstX, w.dstY] }));
+        console.log(
+          `=== ROOM INDOOR map=0x${gs.mapId.toString(16)} rm=0x${gs.mapRoom.toString(16)} ss=${gs.isSideScroll} rs=0x${gs.roomStatus.toString(16)} sk=${gs.smallKeys} bk=${gs.hasBossKey} link=(${gs.linkX},${gs.linkY}) ===`
+        );
+        console.log(dumpRoomWithPhysics(gs, bot));
+        console.log('  WARPS:', JSON.stringify(wlist));
+        console.log('  ENTS:', gs.entities.map((e) => `0x${e.type.toString(16)}@(${e.x},${e.y}) st=${e.status}/${e.state} hp=${e.hp}`).join(', '));
+      }
     }
 
     if (bot.stage !== lastStage) {
@@ -68,8 +151,10 @@ function dumpRoom(gs) {
     }
 
     if (bot.milestonesDone > lastMilestoneCount) {
-      for (let i = lastMilestoneCount; i < bot.milestoneLog.length; i += 1) {
-        console.log('MILESTONE:', JSON.stringify(bot.milestoneLog[i]));
+      for (const m of bot.milestoneLog) {
+        if (m.frame === bot.frame) {
+          console.log('MILESTONE:', JSON.stringify(m));
+        }
       }
       lastMilestoneCount = bot.milestonesDone;
     }
@@ -83,23 +168,41 @@ function dumpRoom(gs) {
 
     if (stalledRoomFrames === 1800) {
       console.log(
-        `WARNING: Same room for 30s [f=${f}] stage=${bot.stage} rm=0x${gs.mapRoom.toString(16)} in=${gs.isIndoor} link=(${gs.linkX},${gs.linkY}) t=(${gs.linkTx},${gs.linkTy}) dlg=${gs.dialogState}/${gs.dialogWaiting} blk=${gs.linkBlocked} warps=${JSON.stringify(gs.warps.filter((w) => w.pos !== 0xff).map((w) => ({ t: [w.tx, w.ty], m: w.map, r: w.room.toString(16) })))}`
+        `WARNING: Same room for 30s [f=${f}] stage=${bot.stage} map=0x${gs.mapId.toString(16)} rm=0x${gs.mapRoom.toString(16)} in=${gs.isIndoor} ss=${gs.isSideScroll} rs=0x${gs.roomStatus.toString(16)} sk=${gs.smallKeys} bk=${gs.hasBossKey} hp=${gs.health} link=(${gs.linkX},${gs.linkY}) t=(${gs.linkTx},${gs.linkTy}) dlg=${gs.dialogState}/${gs.dialogWaiting} blk=${gs.linkBlocked} warps=${JSON.stringify(gs.warps.filter((w) => w.pos !== 0xff).map((w) => ({ t: [w.tx, w.ty], m: w.map, r: w.room.toString(16) })))}`
       );
-      console.log('Entities:', gs.entities.map((e) => `0x${e.type.toString(16)}@(${e.x},${e.y}) st=${e.status}/${e.state}`).join(', '));
-      console.log('Tiles:\n' + dumpRoom(gs));
+      console.log('Entities:', gs.entities.map((e) => `0x${e.type.toString(16)}@(${e.x},${e.y}) st=${e.status}/${e.state} hp=${e.hp}`).join(', '));
+      console.log('Tiles+Phys:\n' + dumpRoomWithPhysics(gs, bot));
       break;
     }
 
-    if (bot.seenMilestones.has('M6_ENTER_D1') && !process.argv.includes('--continue-d1')) {
-      console.log('SUCCESS: Phase 1 (M0..M6 Enter Tail Cave) completed!');
+    if (bot.seenMilestones.has(targetMilestone)) {
+      console.log(`SUCCESS: Target milestone "${targetMilestone}" reached!`);
+      if (saveCheckpoint) {
+        fs.mkdirSync(CHECKPOINT_DIR, { recursive: true });
+        const stateBytes = runner.serializeState();
+        if (!stateBytes) throw new Error('serializeState returned null');
+        const statePath = path.join(CHECKPOINT_DIR, `${saveCheckpoint}.state`);
+        const metaPath = path.join(CHECKPOINT_DIR, `${saveCheckpoint}.json`);
+        fs.writeFileSync(statePath, stateBytes);
+        fs.writeFileSync(
+          metaPath,
+          JSON.stringify(
+            {
+              name: saveCheckpoint,
+              target: targetMilestone,
+              frame: bot.frame,
+              stage: bot.stage,
+              milestones: [...bot.seenMilestones],
+              savedAt: new Date().toISOString(),
+            },
+            null,
+            2
+          )
+        );
+        console.log(`Saved checkpoint "${saveCheckpoint}" -> ${statePath} (${stateBytes.length} bytes)`);
+      }
       break;
     }
-
-    if (bot.seenMilestones.has('M7_D1_CLEAR')) {
-      console.log('SUCCESS: Phase 1 (M0..M7 D1 clear) completed!');
-      break;
-    }
-    prevRoomKey = roomKey;
   }
 
   const finalGs = globalThis.AlwaysOnBot.readState(runner);
@@ -111,10 +214,13 @@ function dumpRoom(gs) {
     mapId: '0x' + finalGs.mapId.toString(16),
     room: '0x' + finalGs.mapRoom.toString(16),
     link: [finalGs.linkX, finalGs.linkY],
+    hp: finalGs.health,
+    smallKeys: finalGs.smallKeys,
+    bossKey: finalGs.hasBossKey,
     milestones: [...bot.seenMilestones],
   });
 
-  if (!bot.seenMilestones.has('M6_ENTER_D1')) {
+  if (!bot.seenMilestones.has(targetMilestone)) {
     process.exitCode = 1;
   }
 })().catch((err) => {

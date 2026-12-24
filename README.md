@@ -34,13 +34,18 @@ Haz doble clic en `index.html`. Parámetros opcionales: `?scene=tas|gbc|island|r
 
 ## Bot autónomo en GBC Real
 
-**GBC Real** incluye un bot autónomo de solo lectura ([gbc-bot.js](file:///home/noname/AlwaysOn/gbc-bot.js)) que lee el estado del juego desde WRAM/HRAM y tablas de colisión de la propia ROM (`readByte`), enviando exclusivamente entradas reales de cruceta y botones (cero trucos ni modificaciones de memoria):
+**GBC Real** incluye un bot autónomo modular de solo lectura ([gbc-bot.js](file:///home/noname/AlwaysOn/gbc-bot.js) + [bot/d1-tail-cave.js](file:///home/noname/AlwaysOn/bot/d1-tail-cave.js)) que lee el estado del juego desde WRAM/HRAM y tablas de colisión de la propia ROM (`readByte`), enviando exclusivamente entradas reales de cruceta y botones (cero trucos ni modificaciones de memoria):
 
 - **Controles**: botón `BOT: ON/OFF` y velocidad `1×/2×/4×/8×/16×/MAX` en la barra superior. Al pulsar cualquier tecla manual en el juego, el bot se pausa automáticamente para cederte el control (`?bot=0` inicia directamente en modo manual).
-- **Alcance verificado (Fase 1, hitos `M0`–`M6`)**: desde arranque en frío hasta entrar en la Mazmorra 1 (**Cueva de la Cola**), pasando por la intro y nueva partida, escudo de Tarin, espada en la playa (empujando erizos), Bosque Misterioso y puzle de bloques de la cueva, Seta Somnolienta, Polvo Mágico de la bruja, transformación del mapache y Llave de la Cola.
-- **Prueba headless en Node.js**:
+- **Alcance verificado (Fases 1–2, hitos `M0`–`M7`, `41,543` fotogramas / `695.5 s`, `0` muertes)**: desde arranque en frío hasta completar la Mazmorra 1 (**Cueva de la Cola**), pasando por la intro y nueva partida, escudo de Tarin, espada en la playa (empujando erizos), Bosque Misterioso y puzle de bloques, Seta Somnolienta, Polvo Mágico de la bruja, transformación del mapache, Llave de la Cola, las 3 llaves pequeñas, escarabajos con pinchos, **Pluma de Roc**, Llave Pesadilla, **Rolling Bones**, **Moldorm**, Contenedor de Corazón (`32/32 HP`) y el **Violonchelo de la Luna Llena** hasta regresar a `0xd3`.
+- **Pruebas headless y checkpoints en Node.js** (los checkpoints se guardan en `roms/.checkpoints/`, ignorados por Git):
   ```bash
-  node scripts/test-bot.js 60000
+  # Arranque en frío completo (M0–M7)
+  node scripts/test-bot.js 85000 --target=M7_D1_CLEAR
+
+  # Generar o reanudar desde un checkpoint
+  node scripts/test-bot.js 60000 --save-checkpoint=m6 --target=M6_ENTER_D1
+  node scripts/test-bot.js 35000 --from=m6 --target=M7_D1_CLEAR --save-checkpoint=m7
   ```
 
 ## Atajos de teclado
