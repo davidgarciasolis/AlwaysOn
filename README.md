@@ -1,27 +1,29 @@
-# AlwaysOn // Isla DX Speedrun
+# AlwaysOn // Isla DX Full Any% Speedrun
 
-Aplicación web estática, sin dependencias y 100 % offline para mantener tu equipo despierto **sin relojes ni distracciones en pantalla**, con un **speedrun Any% autónomo** (y jugable) inspirado en *Link's Awakening DX*, más 4 escenas relajantes y modo **Picture-in-Picture (PiP)**.
+Aplicación web estática, sin dependencias y 100 % offline para mantener tu equipo despierto **sin relojes ni distracciones en pantalla**, con un **speedrun completo en bucle** inspirado en la progresión de *Link's Awakening DX* (con arte pixel-art original), más 4 escenas relajantes y modo **Picture-in-Picture (PiP)**.
 
 ## Características
 
-- **Pantalla limpia (sin reloj central ni superior)**: disfruta del gameplay o la escena al completo. Si eliges un límite de apagado automático (`15m`–`4h`), verás solo un discreto chip dentro de la barra inferior cuando pases el ratón.
-- **Isla DX (`1`, por defecto) — Speedrun Any% en bucle de 6 pantallas (`3×2`)**:
-  - **Aldea (`0,0`)** → **Playa (`0,1`)**: recoge la **Espada** en la arena.
-  - **Pradera (`1,1`)** → **Bosque (`1,0`)**: cruza el puente junto a la cascada y abre el cofre dorado para conseguir la **Llave**.
-  - **Pradera (`1,1`)** → **Mazmorra (`2,1`)**: desbloquea la verja y vence al **jefe segmentado estilo Moldorm** (4 HP) para conseguir el **Instrumento**.
-  - **Cima (`2,0`)**: sube al Monte Tamaranch frente al **Huevo gigante del Pez Viento**, que se resquebraja entre rayos de luz y notas musicales antes de reiniciar una nueva run.
-  - **Técnicas de speedrun**: sprint rápido, ráfagas de **Botas de Pegaso** con polvo, micro-saltos con **Pluma de Roc**, espadazos en carrera a través de arbustos y transiciones rápidas (`0,28 s`).
+- **Pantalla limpia sin relojes**: el centro y la barra superior no muestran reloj ni temporizador; solo verás un discreto chip dentro de la barra inferior si activas un límite de apagado automático (`15m`–`4h`).
+- **Isla DX (`1`, por defecto) — Speedrun completo de 12 zonas (`4×3`), 8 mazmorras + jefe final + ending**:
+  - **Overworld `4×3`**: *Pantano*, *Tal Tal*, *Cima del Huevo*, *Volcán*, *Bosque*, *Aldea*, *Pradera*, *Templo*, *Playa*, *Cola*, *Desierto* y *Bahía*.
+  - **Ruta Any% autónoma en bucle**:
+    1. **Playa** → recoge la **Espada**.
+    2. **Bosque** → abre el cofre dorado para conseguir la **Llave**.
+    3. **8 mazmorras y 8 jefes** para reunir los **8 Instrumentos**:
+       - `D1` *Cueva Cola* (**Moldorm**) · `D2` *Gruta Cántaro* (**Genio**) · `D3` *Caverna Llave* (**Ojo de Baba**) · `D4` *Túnel Pescador* (**Pez Abisal**) · `D5` *Fauces Gato* (**Anguila Limo**) · `D6` *Templo Rostro* (**Fachada**) · `D7` *Torre Águila* (**Águila**) · `D8` *Roca Tortuga* (**Cabeza Ardiente**).
+    4. **Cima del Huevo**: balada con los 8 Instrumentos orbitando mientras el Huevo se resquebraja.
+    5. **`D9` Interior del Huevo**: derrota a **Pesadilla** (jefe cambiante).
+    6. **Final del Pez Viento**: atardecer estrellado en balsa mientras el Pez Viento alado cruza el cielo antes de reiniciar una nueva run.
+  - **Barra inferior `256×16` estilo GBC**: ranuras `[B]`/`[A]`, rupias, **8 engastes luminosos de Instrumentos**, Llave, 5 corazones y **minimapa `4×3` coloreado por bioma**.
   - **Control manual opcional**: `↑↓←→` / `WASD` (mover), `Z`/`X`/`Enter` (espada) y `Shift` (saltar). Tras 6 s sin pulsar teclas retoma el speedrun automáticamente.
-- **Otras 4 escenas relajantes en Canvas 2D**:
-  - **Lluvia** (`2`), **Ondas** (`3`), **Cristal** (`4`) y **Cielo** (`5`).
-- **HUD auto-ocultable tipo reproductor**: la barra superior, el dock inferior y el cursor desaparecen tras ~2,8 s de inactividad cuando está activo y vuelven al mover el ratón o pulsar teclas de interfaz.
-- **Protección multicapa contra bloqueo**: Screen Wake Lock API, Wake Lock en Document PiP y stream de vídeo silencioso continuo como respaldo.
-- **PiP limpio y sin relojes**: tanto **Document PiP** (`PiP`, con controles que aparecen al pasar el ratón) como **PiP de vídeo** (`PiP vídeo`) muestran el speedrun/escena al completo con un pequeño chip de estado y barra inferior.
+- **Otras 4 escenas relajantes**: `Lluvia` (`2`), `Ondas` (`3`), `Cristal` (`4`) y `Cielo` (`5`).
+- **HUD auto-ocultable + Keep-Awake multicapa + PiP limpio**: Screen Wake Lock API, Wake Lock en Document PiP, stream de vídeo silencioso continuo, **Document PiP** y **PiP de vídeo**.
 
 ## Cómo usar
 
 ### Opción 1: Abrir directamente
-Haz doble clic en `index.html`. Puedes abrir una escena concreta con `?scene=island`, `?scene=rain`, `?scene=ripples`, `?scene=window` o `?scene=nightsky` (y en *Isla DX*, `?room=2,1` para ir directo a la mazmorra o `?room=2,0` para la cima).
+Haz doble clic en `index.html`. Parámetros opcionales: `?scene=island|rain|ripples|window|nightsky`, `?room=X,Y` (p. ej. `?room=3,0`), `?dungeon=D1..D9` (p. ej. `?dungeon=D9`) y `?ending=1`.
 
 ### Opción 2: Servidor local (recomendado)
 ```bash
@@ -43,4 +45,4 @@ Y abre `http://localhost:8000` en Chrome o Edge para desbloquear Wake Lock nativ
 | `F` | Alternar pantalla completa (o doble clic en el fondo) |
 | `Esc` | Mostrar controles |
 
-> **Nota:** Las políticas de energía administradas por tu sistema operativo o empresa pueden seguir bloqueando la pantalla aunque una página web solicite mantenerla despierta.
+> **Nota:** *Isla DX* usa gráficos, diseños y código 100 % originales creados por procedimiento (no incluye ROM ni recursos de terceros). Las políticas de energía administradas por tu sistema operativo pueden seguir bloqueando la pantalla.

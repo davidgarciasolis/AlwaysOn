@@ -1,0 +1,497 @@
+(function () {
+  'use strict';
+
+  // Crisp 3x5 bitmap font for the GBC bottom status bar
+  const FONT_3X5 = {
+    '0': ['111', '101', '101', '101', '111'],
+    '1': ['010', '110', '010', '010', '111'],
+    '2': ['111', '001', '111', '100', '111'],
+    '3': ['111', '001', '111', '001', '111'],
+    '4': ['101', '101', '111', '001', '001'],
+    '5': ['111', '100', '111', '001', '111'],
+    '6': ['111', '100', '111', '101', '111'],
+    '7': ['111', '001', '010', '010', '010'],
+    '8': ['111', '101', '111', '101', '111'],
+    '9': ['111', '101', '111', '001', '111'],
+    A: ['010', '101', '111', '101', '101'],
+    B: ['110', '101', '110', '101', '110'],
+  };
+
+  const PAL = {
+    ink: '#1a1f26',
+    cream: '#f4ead2',
+    steel: '#d8e4ef',
+    steelEdge: '#7d92a6',
+    gold: '#f5c23b',
+    goldHi: '#fff08a',
+    heart: '#e63946',
+    heartHi: '#ff8a95',
+    rupeeGreen: '#31d66e',
+    rupeeBlue: '#3b9eff',
+    heroGreen: '#2ec24d',
+    heroDark: '#1b8534',
+    heroHi: '#62e873',
+    skin: '#f6c89e',
+    hair: '#e0a92d',
+    boot: '#693c1e',
+    roof1: '#d9483b',
+    roof2: '#b3342c',
+    roofHi: '#f06d58',
+    wall1: '#f0e2c3',
+    wall2: '#cfc09e',
+    door: '#422618',
+    wood1: '#b97b42',
+    wood2: '#8c5527',
+    woodHi: '#d99e63',
+    foam: '#e9fbff',
+  };
+
+  // Biome visual palettes for all 12 overworld screens
+  const BIOMES = {
+    village: {
+      grass1: '#6cc83f', grass2: '#5ab432', grassHi: '#8ee05c', grassDark: '#3f8a24',
+      path1: '#e6c57a', path2: '#cfa95e',
+      water1: '#2886df', water2: '#3aa0f2', waterDeep: '#1d66bc',
+      treeDark: '#1c5a27', treeMid: '#2d8232', treeHi: '#56b541',
+      stone1: '#9aa4ad', stone2: '#6d7882', stoneHi: '#c8d1d8',
+      mini: '#59b842',
+    },
+    forest: {
+      grass1: '#4aa338', grass2: '#3b882c', grassHi: '#6bc44f', grassDark: '#265c1c',
+      path1: '#c8a663', path2: '#aa894c',
+      water1: '#247ad1', water2: '#3c9ff0', waterDeep: '#185499',
+      treeDark: '#133d1b', treeMid: '#206326', treeHi: '#3d9938',
+      stone1: '#86919b', stone2: '#5b656e', stoneHi: '#b4c0ca',
+      mini: '#2e7d32',
+    },
+    swamp: {
+      grass1: '#4f7a38', grass2: '#3e622b', grassHi: '#6e9c4d', grassDark: '#2a451c',
+      path1: '#a89060', path2: '#8a7349',
+      water1: '#2b5e4c', water2: '#3e8068', waterDeep: '#1b3d31',
+      treeDark: '#1f3622', treeMid: '#315431', treeHi: '#527d44',
+      stone1: '#7c857e', stone2: '#525953', stoneHi: '#a4b0a7',
+      mini: '#4e6e42',
+    },
+    beach: {
+      grass1: '#6cc83f', grass2: '#5ab432', grassHi: '#8ee05c', grassDark: '#3f8a24',
+      path1: '#f4dc91', path2: '#e1c271',
+      water1: '#1d93d6', water2: '#46c4f5', waterDeep: '#1264a8',
+      treeDark: '#1f6928', treeMid: '#348f38', treeHi: '#64c94e',
+      stone1: '#b5afa0', stone2: '#857f71', stoneHi: '#dad4c5',
+      mini: '#e6cf7e',
+    },
+    prairie: {
+      grass1: '#76d147', grass2: '#63b837', grassHi: '#9cf067', grassDark: '#428a26',
+      path1: '#e6c57a', path2: '#cfa95e',
+      water1: '#2886df', water2: '#3aa0f2', waterDeep: '#1d66bc',
+      treeDark: '#1e6129', treeMid: '#338a36', treeHi: '#5cc447',
+      stone1: '#a2abb5', stone2: '#737c86', stoneHi: '#cfd7e0',
+      mini: '#73c74c',
+    },
+    desert: {
+      grass1: '#e3be68', grass2: '#cda64f', grassHi: '#f5d98a', grassDark: '#a68238',
+      path1: '#f5dca0', path2: '#dbb972',
+      water1: '#2092cc', water2: '#46bceb', waterDeep: '#156091',
+      treeDark: '#1c6e38', treeMid: '#2fa04c', treeHi: '#5fd46e',
+      stone1: '#c7a477', stone2: '#94734d', stoneHi: '#e6cba0',
+      mini: '#d9b25f',
+    },
+    bay: {
+      grass1: '#65bf4f', grass2: '#50a33c', grassHi: '#88de66', grassDark: '#357326',
+      path1: '#eed898', path2: '#d4bb77',
+      water1: '#1a75c2', water2: '#3aa8e8', waterDeep: '#0f4c85',
+      treeDark: '#19542b', treeMid: '#287a3d', treeHi: '#4eb55e',
+      stone1: '#9aa4ad', stone2: '#6d7882', stoneHi: '#c8d1d8',
+      mini: '#3896d6',
+    },
+    ruins: {
+      grass1: '#86a352', grass2: '#718c42', grassHi: '#a4c269', grassDark: '#51692d',
+      path1: '#d9c394', path2: '#bfa878',
+      water1: '#2e6f9e', water2: '#4a95c7', waterDeep: '#1c4a6b',
+      treeDark: '#2c4a26', treeMid: '#436e36', treeHi: '#6b9c50',
+      stone1: '#d1b588', stone2: '#9c825a', stoneHi: '#f0dcb4',
+      mini: '#b89f72',
+    },
+    mountain: {
+      grass1: '#6d9454', grass2: '#587a42', grassHi: '#8fb570', grassDark: '#3b572b',
+      path1: '#c9b489', path2: '#ad966b',
+      water1: '#3574a8', water2: '#5aa0d6', waterDeep: '#204d75',
+      treeDark: '#204229', treeMid: '#31613a', treeHi: '#4e8a52',
+      stone1: '#8d929c', stone2: '#5d626b', stoneHi: '#b9bfc9',
+      mini: '#7d828c',
+    },
+    volcano: {
+      grass1: '#593b37', grass2: '#472d2a', grassHi: '#78514b', grassDark: '#2e1b19',
+      path1: '#85655c', path2: '#694d45',
+      water1: '#e04f1f', water2: '#ff962e', waterDeep: '#9e260c',
+      treeDark: '#33201e', treeMid: '#4d2f2b', treeHi: '#754740',
+      stone1: '#706060', stone2: '#4a3d3d', stoneHi: '#9e8989',
+      mini: '#b8422b',
+    },
+    summit: {
+      grass1: '#76b562', grass2: '#619c4f', grassHi: '#9ce084', grassDark: '#427034',
+      path1: '#e6d6aa', path2: '#c9b88b',
+      water1: '#3aa0f2', water2: '#75cbff', waterDeep: '#1d66bc',
+      treeDark: '#23592f', treeMid: '#358042', treeHi: '#5db364',
+      stone1: '#9aa4ad', stone2: '#6d7882', stoneHi: '#dce5ed',
+      mini: '#f0e6c2',
+    },
+  };
+
+  // 8 Instruments of the Sirens (distinct colors & glow for the GBC bottom bar)
+  const INSTRUMENTS = [
+    { name: 'Violonchelo', color: '#39ffb6', hi: '#c9ffeb' },
+    { name: 'Caracola', color: '#ff8ec7', hi: '#ffd4eb' },
+    { name: 'Campana', color: '#70e0ff', hi: '#d6f7ff' },
+    { name: 'Arpa', color: '#ffe066', hi: '#fff6cc' },
+    { name: 'Marimba', color: '#ff944d', hi: '#ffd9bf' },
+    { name: 'Triángulo', color: '#c084fc', hi: '#ebd6ff' },
+    { name: 'Órgano', color: '#ff5266', hi: '#ffccd2' },
+    { name: 'Tambor', color: '#38f9d7', hi: '#d4fff6' },
+  ];
+
+  // 12-room (4x3) interconnected Koholint overworld
+  // RULE: Every horizontal neighbor seam is walkable on rows 3,4 (col 15 <-> col 0)
+  //       Every vertical neighbor seam is walkable on cols 7,8 (row 7 <-> row 0)
+  const OVERWORLD = {
+    // Row 0
+    '0,0': {
+      name: 'PANTANO',
+      biome: 'swamp',
+      portal: { dungeonId: 'D2', col: 5, row: 2 },
+      map: [
+        'TTTTTTTTTTTTTTTT',
+        'TTWWGTTTTTTWWGTT',
+        'TWGGGEGGGGGGWGFT',
+        'TGPPPPPPPPPPPPPP',
+        'TWGPFPPPPPPPPPPP',
+        'TGGGWGGPPGGWGGFT',
+        'TTWWGGFPPGGWWTTT',
+        'TTTTTTTPPTTRTTTT',
+      ],
+      enemies: [{ type: 'slime', x: 148, y: 66 }],
+      critters: [{ type: 'butterfly', x: 96, y: 38, baseX: 96, baseY: 38, phase: 0.7, color: '#b5ff80' }],
+    },
+    '1,0': {
+      name: 'TAL TAL',
+      biome: 'mountain',
+      portal: { dungeonId: 'D7', col: 11, row: 1 },
+      map: [
+        'KKKKKKKPPKKKKKKK',
+        'KKGGFGGPPGGEEKKK',
+        'KGGHGGFPPGGPPGGK',
+        'PPPPPPPPPPPPPPPP',
+        'PPPPPPPPPGGPPPPP',
+        'KGGWWBBBBGGWWGGK',
+        'KKKWWBBPPGGWWKKK',
+        'KKKKKKKPPKKKKKKK',
+      ],
+      enemies: [{ type: 'guard', x: 120, y: 60 }],
+      critters: [{ type: 'seagull', x: 50, y: 24, speed: 18, phase: 0.4 }],
+    },
+    '2,0': {
+      name: 'CIMA',
+      biome: 'summit',
+      portal: { dungeonId: 'D9', col: 7, row: 2 },
+      map: [
+        'KKKKKKKKKKKKKKKK',
+        'KKKKKGGGGGGKKKKK',
+        'KKKGGGGEGGGGGKKK',
+        'PPPPPPPPPPPPPPPP',
+        'PPPPPPPPPPPPPPPP',
+        'KKKGGGPPPPGGGKKK',
+        'KKKKGGPPPPGGKKKK',
+        'KKKKKKGPPGGKKKKK',
+      ],
+      enemies: [],
+      critters: [
+        { type: 'seagull', x: 40, y: 20, speed: 16, phase: 0.1 },
+        { type: 'seagull', x: 188, y: 32, speed: 14, phase: 2.3 },
+      ],
+    },
+    '3,0': {
+      name: 'VOLCAN',
+      biome: 'volcano',
+      portal: { dungeonId: 'D8', col: 10, row: 2 },
+      map: [
+        'KKKKKKKKKKKKKKKK',
+        'KKWWGGKGGKKWWKKK',
+        'KWWGGGGGGGEGGGKK',
+        'PPPPPPPPPPPPPPKK',
+        'PPPPPPPPPGGPPPKK',
+        'KGGWWGGPPGGWWGGK',
+        'KKWWGGFPPGGWWKKK',
+        'KKKKKKKPPKKKKKKK',
+      ],
+      enemies: [{ type: 'guard', x: 132, y: 62 }],
+      critters: [],
+    },
+
+    // Row 1
+    '0,1': {
+      name: 'BOSQUE',
+      biome: 'forest',
+      portal: null,
+      map: [
+        'TTTKKKKPPTTTLLKT',
+        'TTGGQGGPPGGWWTFT',
+        'TGGHGGFPPGGWWGXT',
+        'PPPPPPPPPPPBBPPP',
+        'PPGGHHHPPPPBBPPP',
+        'TGGFGGPPPGGWWGHT',
+        'TTHGGGPPPGGWWTFT',
+        'TTTGGGGPPGGWWTTT',
+      ],
+      enemies: [{ type: 'beetle', x: 108, y: 58 }],
+      critters: [{ type: 'butterfly', x: 64, y: 38, baseX: 64, baseY: 38, phase: 1.5, color: '#ffa8d8' }],
+    },
+    '1,1': {
+      name: 'ALDEA',
+      biome: 'village',
+      portal: null,
+      map: [
+        'TTRRRGGPPFGRRRTT',
+        'TTCOCGGPPGGCOCKT',
+        'TGGPGFFPPFGGPGFT',
+        'PPPPPPPPPPPPPPPP',
+        'PPPPPVPPPPPPPPPP',
+        'GFGHGGPPPGGHFHGT',
+        'TTHGFGPPPGGFGHTT',
+        'TTTTTGGPPGGGTTTT',
+      ],
+      enemies: [],
+      critters: [
+        { type: 'cucco', x: 152, y: 72, timer: 0.7, vx: 0, vy: 0, hop: 0, facing: -1 },
+        { type: 'npc', x: 48, y: 76, facing: 1 },
+        { type: 'butterfly', x: 108, y: 36, baseX: 108, baseY: 36, phase: 0.4, color: '#fff3a1' },
+      ],
+    },
+    '2,1': {
+      name: 'PRADERA',
+      biome: 'prairie',
+      portal: { dungeonId: 'D3', col: 12, row: 1 },
+      map: [
+        'TTKKKKGPPGGKKKKT',
+        'TFGFFGGPPGIPEIGT',
+        'TGGHGGFPPGGPPGGT',
+        'PPPPPPPPPPPPPPPP',
+        'PPPPPPPPPPPPPPPP',
+        'TFGHHGGPPGFGHGGT',
+        'TGGGFGGPPGGGGFGT',
+        'TTTTTGGPPGGGTTTT',
+      ],
+      enemies: [{ type: 'slime', x: 96, y: 60 }, { type: 'guard', x: 184, y: 54 }],
+      critters: [{ type: 'butterfly', x: 146, y: 92, baseX: 146, baseY: 92, phase: 0.9, color: '#9bf6ff' }],
+    },
+    '3,1': {
+      name: 'TEMPLO',
+      biome: 'ruins',
+      portal: { dungeonId: 'D6', col: 10, row: 1 },
+      map: [
+        'TTKKKKGPPGGKKKKT',
+        'TGIGGGGPPGEGGIGT',
+        'TGGFGGGPPGPPGGGT',
+        'PPPPPPPPPPPPPPGT',
+        'PPPPPPPPPPPPPPGT',
+        'TGIGGGGPPGGIGGGT',
+        'TGGFGGGPPGGFGGGT',
+        'TTTTTGGPPGGGTTTT',
+      ],
+      enemies: [{ type: 'guard', x: 158, y: 62 }],
+      critters: [{ type: 'butterfly', x: 88, y: 46, baseX: 88, baseY: 46, phase: 2.4, color: '#ffe599' }],
+    },
+
+    // Row 2
+    '0,2': {
+      name: 'PLAYA',
+      biome: 'beach',
+      portal: null,
+      map: [
+        'TTTTGGPPPGGGGGFF',
+        'TGGMSSSSSSSMSSSS',
+        'GMSSSSSSSSSSSSSS',
+        'SSSSSSSSSMSSSSSS',
+        'SSSSSDDSSSSSMSSS',
+        'UUUUUDDUUUUUUUUU',
+        'WWWWWDDWWWWWWWWW',
+        'WWWWWWWWWWWWWWWW',
+      ],
+      enemies: [{ type: 'crab', x: 162, y: 48 }],
+      critters: [{ type: 'seagull', x: 40, y: 24, speed: 18, phase: 0.2 }],
+    },
+    '1,2': {
+      name: 'COLA',
+      biome: 'prairie',
+      portal: { dungeonId: 'D1', col: 11, row: 5 },
+      map: [
+        'TTTTGGPPPGGGGTTT',
+        'TFGFFGPPPGGHGGFT',
+        'TGGHGGPPPGGGGGGT',
+        'PPPPPPPPPPPPPPPP',
+        'PPPPPPPPPPPPPPPP',
+        'TGGKGGFPGKKEGGKT',
+        'TTGGGFFGGFGGGGTT',
+        'TTTTTTTTTTTTTTTT',
+      ],
+      enemies: [{ type: 'slime', x: 120, y: 58 }],
+      critters: [{ type: 'butterfly', x: 74, y: 42, baseX: 74, baseY: 42, phase: 3.1, color: '#fff3a1' }],
+    },
+    '2,2': {
+      name: 'DESIERTO',
+      biome: 'desert',
+      portal: { dungeonId: 'D4', col: 5, row: 5 },
+      map: [
+        'TTTTSSPPPSSSSLLT',
+        'TSGTSSPPPSSSWWST',
+        'SSSSSSPPPSSSWWST',
+        'SSSSSSSSSSSSBBSS',
+        'SSSSSSSSSSSSBBSS',
+        'SSKKSEKSSSSSWWST',
+        'SSSSFSSSSSSSWWST',
+        'TTTTTTTTTTTTTTTT',
+      ],
+      enemies: [{ type: 'beetle', x: 156, y: 52 }],
+      critters: [],
+    },
+    '3,2': {
+      name: 'BAHIA',
+      biome: 'bay',
+      portal: { dungeonId: 'D5', col: 11, row: 2 },
+      map: [
+        'TTWWGGPPPGGGWWTT',
+        'TWGGGGPPPGKKGGWT',
+        'TGGWWGPPPGGEGGWT',
+        'PPPPPPPPPPPPPPWT',
+        'PPPPPPPPPPPPPPWT',
+        'UUUUUDDUUUUUUUUU',
+        'WWWWWDDWWWWWWWWW',
+        'WWWWWWWWWWWWWWWW',
+      ],
+      enemies: [{ type: 'crab', x: 124, y: 60 }],
+      critters: [{ type: 'seagull', x: 184, y: 26, speed: 15, phase: 1.1 }],
+    },
+  };
+
+  // Fix tiny char counts in '0,0' row 7 & '1,2' row 5 -> verify in Node right after!
+  OVERWORLD['0,0'].map[7] = 'TTTTTTTGGTTTTTTT'.replace('GG', 'PP'); // 7+2+7 = 16
+  OVERWORLD['1,0'].map[1] = 'KKGGFGGPPGGEPKKK'; // single E at col 11 row 1 (7+2+2+1+1+3=16)
+
+  // Shared dungeon arena base template (16x8)
+  const ARENA_BASE = [
+    'dddddddddddddddd',
+    'ddiffffffffffidd',
+    'dffffffffffffffd',
+    'dffffffffffffffd',
+    'dffffffffffffffd',
+    'dffffffffffffffd',
+    'ddiffffffffffidd',
+    'ddddddduuddddddd',
+  ];
+
+  // 9 themed Dungeons (D1-D8 + D9 Wind Fish Egg Interior)
+  const DUNGEONS = {
+    D1: {
+      id: 'D1', name: 'CUEVA COLA', instrumentIndex: 0,
+      bossType: 'moldorm', bossHp: 3,
+      returnRoom: '1,2', returnCol: 11, returnRow: 4,
+      floor1: '#2b476e', floor2: '#203757', floorHi: '#3d6191',
+      wall1: '#426494', wall2: '#293e5c', wallHi: '#6c92c7',
+      accent: '#39ffb6', border: 'stone',
+    },
+    D2: {
+      id: 'D2', name: 'GRUTA CANTARO', instrumentIndex: 1,
+      bossType: 'genie', bossHp: 3,
+      returnRoom: '0,0', returnCol: 5, returnRow: 3,
+      floor1: '#3a4a38', floor2: '#2d3b2b', floorHi: '#52694f',
+      wall1: '#596e52', wall2: '#374732', wallHi: '#85a37b',
+      accent: '#ff8ec7', border: 'stone',
+    },
+    D3: {
+      id: 'D3', name: 'CAVERNA LLAVE', instrumentIndex: 2,
+      bossType: 'slimeEye', bossHp: 4,
+      returnRoom: '2,1', returnCol: 11, returnRow: 2,
+      floor1: '#284d5e', floor2: '#1e3a47', floorHi: '#3a6d85',
+      wall1: '#3e6f85', wall2: '#264654', wallHi: '#66a5c2',
+      accent: '#70e0ff', border: 'stone',
+    },
+    D4: {
+      id: 'D4', name: 'TUNEL PESCADOR', instrumentIndex: 3,
+      bossType: 'angler', bossHp: 3,
+      returnRoom: '2,2', returnCol: 5, returnRow: 4,
+      floor1: '#1d4c6e', floor2: '#163a54', floorHi: '#2c6d9c',
+      wall1: '#2d6891', wall2: '#1a425e', wallHi: '#54a4d6',
+      accent: '#ffe066', border: 'water',
+    },
+    D5: {
+      id: 'D5', name: 'FAUCES GATO', instrumentIndex: 4,
+      bossType: 'eel', bossHp: 4,
+      returnRoom: '3,2', returnCol: 11, returnRow: 3,
+      floor1: '#2f3d66', floor2: '#222d4d', floorHi: '#44588f',
+      wall1: '#495b91', wall2: '#2d395e', wallHi: '#748cd1',
+      accent: '#ff944d', border: 'water',
+    },
+    D6: {
+      id: 'D6', name: 'TEMPLO ROSTRO', instrumentIndex: 5,
+      bossType: 'facade', bossHp: 3,
+      returnRoom: '3,1', returnCol: 10, returnRow: 2,
+      floor1: '#69533b', floor2: '#52402d', floorHi: '#8a6f52',
+      wall1: '#997a54', wall2: '#665036', wallHi: '#c9a679',
+      accent: '#c084fc', border: 'stone',
+    },
+    D7: {
+      id: 'D7', name: 'TORRE AGUILA', instrumentIndex: 6,
+      bossType: 'eagle', bossHp: 4,
+      returnRoom: '1,0', returnCol: 11, returnRow: 2,
+      floor1: '#524b6b', floor2: '#403a54', floorHi: '#706791',
+      wall1: '#756b96', wall2: '#4a4361', wallHi: '#a498cc',
+      accent: '#ff5266', border: 'sky',
+    },
+    D8: {
+      id: 'D8', name: 'ROCA TORTUGA', instrumentIndex: 7,
+      bossType: 'hotHead', bossHp: 4,
+      returnRoom: '3,0', returnCol: 10, returnRow: 3,
+      floor1: '#4a2f2e', floor2: '#382221', floorHi: '#6b4442',
+      wall1: '#784641', wall2: '#4f2c29', wallHi: '#ad6861',
+      accent: '#ff9a3c', border: 'lava',
+    },
+    D9: {
+      id: 'D9', name: 'INTERIOR HUEVO', instrumentIndex: null,
+      bossType: 'nightmare', bossHp: 5,
+      returnRoom: '2,0', returnCol: 7, returnRow: 4,
+      floor1: '#14132b', floor2: '#0e0d21', floorHi: '#292652',
+      wall1: '#2e2459', wall2: '#1b1438', wallHi: '#6d54c9',
+      accent: '#00f0ff', border: 'void',
+    },
+  };
+
+  Object.values(DUNGEONS).forEach((d) => {
+    d.map = ARENA_BASE.map((row) => row);
+  });
+
+  // Full Koholint Any% speedrun progression order
+  const SPEEDRUN_STEPS = [
+    { kind: 'item', room: '0,2', item: 'sword', col: 11, row: 3 },
+    { kind: 'item', room: '0,1', item: 'key', col: 14, row: 3 },
+    { kind: 'dungeon', id: 'D1', room: '1,2' },
+    { kind: 'dungeon', id: 'D2', room: '0,0' },
+    { kind: 'dungeon', id: 'D3', room: '2,1' },
+    { kind: 'dungeon', id: 'D4', room: '2,2' },
+    { kind: 'dungeon', id: 'D5', room: '3,2' },
+    { kind: 'dungeon', id: 'D6', room: '3,1' },
+    { kind: 'dungeon', id: 'D7', room: '1,0' },
+    { kind: 'dungeon', id: 'D8', room: '3,0' },
+    { kind: 'ballad', room: '2,0' },
+    { kind: 'dungeon', id: 'D9', room: '2,0' },
+    { kind: 'ending' },
+  ];
+
+  window.AlwaysOnIslandData = {
+    FONT_3X5,
+    PAL,
+    BIOMES,
+    INSTRUMENTS,
+    OVERWORLD,
+    DUNGEONS,
+    SPEEDRUN_STEPS,
+  };
+})();

@@ -74,12 +74,16 @@
     return 'island';
   }
 
-  function loadInitialRoomParam() {
+  function loadIslandParams() {
     try {
       const params = new URLSearchParams(window.location.search);
-      return params.get('room');
+      return {
+        initialRoom: params.get('room') || null,
+        initialDungeon: params.get('dungeon') || null,
+        initialEnding: params.get('ending') === '1',
+      };
     } catch (_) {
-      return null;
+      return { initialRoom: null, initialDungeon: null, initialEnding: false };
     }
   }
 
@@ -134,6 +138,8 @@
           ? new window.AlwaysOnIsland.IslandWorld({
               compact: this.compact,
               initialRoom: options.initialRoom || null,
+              initialDungeon: options.initialDungeon || null,
+              initialEnding: Boolean(options.initialEnding),
             })
           : null;
 
@@ -1179,12 +1185,15 @@
     tickerInterval: null,
   };
 
+  const islandInit = loadIslandParams();
   const bgRenderer = new SceneRenderer({
     canvas: dom.bgCanvas,
     compact: false,
     scene: state.scene,
     isAwake: false,
-    initialRoom: loadInitialRoomParam(),
+    initialRoom: islandInit.initialRoom,
+    initialDungeon: islandInit.initialDungeon,
+    initialEnding: islandInit.initialEnding,
   });
 
   const pipRenderer = new SceneRenderer({
