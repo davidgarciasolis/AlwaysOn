@@ -44,7 +44,10 @@
     SWORD_LEVEL: 0xdb4e,
     HEALTH: 0xdb5a,
     MAX_HEARTS: 0xdb5b,
+    HAS_BOWWOW: 0xdb56,
     HAS_INSTRUMENT1: 0xdb65,
+    HAS_INSTRUMENT2: 0xdb66,
+    D2_ROOM_STATUS: 0xd920,
     HAS_DUNGEON_MAP: 0xdbcc,
     HAS_COMPASS: 0xdbcd,
     HAS_STONE_BEAK: 0xdbce,
@@ -91,6 +94,7 @@
     MOBLIN: 0x0b,
     MOBLIN_SWORD: 0x14,
     KEESE: 0x19,
+    POLS_VOICE: 0x18,
     STALFOS_AGG: 0x1a,
     ZOL: 0x1b,
     GEL: 0x1c,
@@ -108,24 +112,33 @@
     TARIN: 0x3f,
     WITCH: 0x40,
     OWL_EVENT: 0x41,
+    BOO_BUDDY: 0x50,
     MOLDORM: 0x59,
+    GENIE: 0x5c,
+    BOWWOW: 0x6d,
     FIREBALL: 0x7d,
+    GOPONGA_FLOWER: 0x7e,
     ROLLING_BONES: 0x81,
+    HINOX: 0x89,
+    SHY_GUY: 0x8f,
     THREE_OF_A_KIND: 0x90,
     BUZZ_BLOB: 0xb9,
     URCHIN: 0xc5,
     ZORA: 0xcb,
+    KING_MOBLIN: 0xe4,
   };
 
   const HOSTILE_SWORD_ENTITIES = new Set([
     0x09, 0x0b, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x14,
     0x19, 0x1a, 0x1b, 0x1c, 0x1e, 0x20, 0x29, 0x2a, 0x2b,
-    0x2c, 0x59, 0x81,
+    0x2c, 0x50, 0x59, 0x5c, 0x81, 0x89, 0x8f, 0xe4,
   ]);
 
   const MAP = {
     TAIL_CAVE: 0x00,
+    BOTTLE_GROTTO: 0x01,
     HOUSE: 0x10,
+    MOBLIN_CAVE: 0x15,
   };
 
   const DIR_TO_BTN = {
@@ -362,6 +375,13 @@
         d1Status[r] = rb(ADDR.INDOOR1_ROOM_STATUS + r);
       }
     }
+    let d2Status = null;
+    if (isIndoor === 1 && mapId === MAP.BOTTLE_GROTTO) {
+      d2Status = new Uint8Array(32);
+      for (let r = 0; r < 32; r += 1) {
+        d2Status[r] = rb(ADDR.D2_ROOM_STATUS + r);
+      }
+    }
     return {
       gameplayType: rb(ADDR.GAMEPLAY_TYPE),
       gameplaySubtype: rb(ADDR.GAMEPLAY_SUBTYPE),
@@ -402,12 +422,15 @@
       hasStoneBeak: rb(ADDR.HAS_STONE_BEAK),
       smallKeys: rb(ADDR.SMALL_KEYS),
       hasBossKey: rb(ADDR.HAS_BOSS_KEY),
+      hasBowWow: rb(ADDR.HAS_BOWWOW),
       hasInstrument1: rb(ADDR.HAS_INSTRUMENT1),
+      hasInstrument2: rb(ADDR.HAS_INSTRUMENT2),
       health: rb(ADDR.HEALTH),
       maxHearts: rb(ADDR.MAX_HEARTS),
       roomStatus: rb(ADDR.ROOM_STATUS),
       owTailCaveStatus: rb(ADDR.OW_ROOM_STATUS + 0xd3),
       d1Status,
+      d2Status,
       tiles,
       warps,
       entities,
@@ -668,13 +691,16 @@
                   ent.type === ENTITY.HEART || ent.type === ENTITY.RUPEE || ent.type === ENTITY.FAIRY ||
                   ent.type === ENTITY.SWORD_PICKUP || ent.type === ENTITY.TOADSTOOL ||
                   ent.type === ENTITY.INSTRUMENT || ent.type === ENTITY.OWL_EVENT ||
-                  ent.type === 0x35) {
+                  ent.type === ENTITY.BOWWOW || ent.type === 0x35) {
                 continue;
               }
               if (o.ignoreEntityType && ent.type === o.ignoreEntityType) continue;
               const etx = Math.floor(ent.x / 16);
               const ety = Math.floor((ent.y - 8) / 16);
-              if (ent.type === ENTITY.BUZZ_BLOB) {
+              if (ent.type === 0x7c) {
+                if (Math.abs(etx - nx) <= 1 && Math.abs(ety - ny) <= 1) stepCost += 12;
+                else if (Math.abs(etx - nx) + Math.abs(ety - ny) === 2) stepCost += 5;
+              } else if (ent.type === ENTITY.BUZZ_BLOB || ent.type === ENTITY.GOPONGA_FLOWER) {
                 if (etx === nx && ety === ny) stepCost += 12;
                 else if (Math.abs(etx - nx) + Math.abs(ety - ny) === 1) stepCost += 5;
               } else if (ent.type === 0x27) {
@@ -687,7 +713,7 @@
                          ent.type === ENTITY.HARDHAT || ent.type === ENTITY.STALFOS_EV) {
                 if (etx === nx && ety === ny) stepCost += 8;
                 else if (Math.abs(etx - nx) + Math.abs(ety - ny) === 1) stepCost += 3;
-              } else if (ent.type === ENTITY.FIREBALL || ent.type === ENTITY.OCTOROK_ROCK) {
+              } else if (ent.type === ENTITY.FIREBALL || ent.type === ENTITY.OCTOROK_ROCK || ent.type === 0x7d) {
                 if (etx === nx && ety === ny) stepCost += 8;
               } else if (ent.type === ENTITY.MOBLIN || ent.type === ENTITY.MOBLIN_SWORD ||
                          ent.type === ENTITY.ZOL || ent.type === ENTITY.KEESE) {
@@ -1296,7 +1322,7 @@
           const clear = !gs.entities.some(
             (e) => isHostile(e) && Math.hypot(e.x - (candTx * 16 + 8), e.y - (candTy * 16 + 16)) < 22
           );
-          if (clear && this._findPath(gs, candTx, candTy, { allowBush })) {
+          if (clear && this._findPath(gs, candTx, candTy, { allowBush, allowPitJump: Boolean(step.jump) })) {
             goalTx = candTx;
             goalTy = candTy;
             break;
@@ -1310,9 +1336,9 @@
       if (distX <= 6 && distY <= 6) {
         return [DIR_TO_BTN[step.dir]];
       }
-      const nav = this._navigateToTile(gs, goalTx, goalTy, {
-        allowBush,
-      });
+      const nav = step.jump
+        ? this._navigateWithFeather(gs, goalTx, goalTy, { allowBush, allowPitJump: true })
+        : this._navigateToTile(gs, goalTx, goalTy, { allowBush });
       if (!nav.length) return [DIR_TO_BTN[step.dir]];
       return nav;
     }
@@ -1487,7 +1513,12 @@
           const eq = this._ensureEquipped(gs, ITEM.SHIELD, 'b');
           return eq.buttons.length ? eq.buttons : (activePulse ? [activePulse] : []);
         }
-        if (this.stage === 'M7_D1_TAIL_CAVE') {
+        if (
+          this.stage === 'M7_D1_TAIL_CAVE' ||
+          this.stage === 'M8_BOWWOW' ||
+          this.stage === 'M9_ENTER_D2' ||
+          this.stage === 'M10_D2_BOTTLE_GROTTO'
+        ) {
           if (this._hasItem(gs, ITEM.ROCS_FEATHER) && !this._itemButton(gs, ITEM.ROCS_FEATHER)) {
             const eq = this._ensureEquipped(gs, ITEM.ROCS_FEATHER, 'b');
             return eq.buttons.length ? eq.buttons : (activePulse ? [activePulse] : []);
@@ -1813,14 +1844,44 @@
 
       this._recordMilestone('M5_TAIL_KEY', 'Llave de la Cola obtenida', gs);
 
-      if ((gs.hasInstrument1 & 0x02) !== 0) {
+      if ((gs.hasInstrument2 & 0x02) !== 0) {
         if (gs.isIndoor === 0) {
-          this._recordMilestone('M7_D1_CLEAR', 'D1 completada (Violonchelo)', gs);
-          this._setStage('M7_D1_CLEAR', 'D1 COMPLETADA · VIOLONCHELO');
+          this._recordMilestone('M10_D2_CLEAR', 'D2 completada (Cuerno de Caracola)', gs);
+          this._setStage('M10_D2_CLEAR', 'D2 COMPLETADA · CARACOLA');
           return [];
         }
-        // Still in Cello fanfare inside 0x02 — wait cleanly until warp out to overworld 0xD3
-        this._setStage('M7_D1_TAIL_CAVE', 'VIOLONCHELO · SALIENDO D1');
+        this._setStage('M10_D2_BOTTLE_GROTTO', 'CARACOLA · SALIENDO D2');
+        return [];
+      }
+
+      if ((gs.hasInstrument1 & 0x02) !== 0) {
+        if (gs.isIndoor === 1 && gs.mapId === MAP.TAIL_CAVE) {
+          if (gs.mapRoom === 0x17) {
+            this._setStage('M7_D1_TAIL_CAVE', 'SALIENDO DE D1');
+            return this._handleStallRecovery(gs, this._exitDungeonDoor(gs, 'south', { preferredLane: 4 }));
+          }
+          // Still in Cello fanfare inside 0x02 — wait cleanly until warp out to overworld 0xD3
+          this._setStage('M7_D1_TAIL_CAVE', 'VIOLONCHELO · SALIENDO D1');
+          return [];
+        }
+        this._recordMilestone('M7_D1_CLEAR', 'D1 completada (Violonchelo)', gs);
+        if (gs.isIndoor === 1 && gs.mapId === MAP.BOTTLE_GROTTO) {
+          this._recordMilestone('M9_ENTER_D2', 'Entrada a Gruta del Cántaro (D2)', gs);
+          this._setStage('M10_D2_BOTTLE_GROTTO', 'MAZMORRA 2 · GRUTA CÁNTARO');
+          const d2Fn = CHAPTERS.get('D2_BOTTLE_GROTTO');
+          return d2Fn ? d2Fn(this, gs, activePulse) : [];
+        }
+        if (CHAPTERS.has('OW_BOWWOW')) {
+          if (gs.hasBowWow === 1) {
+            this._recordMilestone('M8_BOWWOW', 'BowWow rescatado', gs);
+          }
+          this._setStage(
+            gs.hasBowWow === 1 ? 'M9_ENTER_D2' : 'M8_BOWWOW',
+            gs.hasBowWow === 1 ? 'PANTANO · GRUTA CÁNTARO' : 'RESCATANDO A BOWWOW'
+          );
+          return CHAPTERS.get('OW_BOWWOW')(this, gs, activePulse);
+        }
+        this._setStage('M7_D1_CLEAR', 'D1 COMPLETADA · VIOLONCHELO');
         return [];
       }
 

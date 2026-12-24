@@ -33,6 +33,7 @@ const positionalMax = args.find((a) => /^\d+$/.test(a));
 const maxFrames = Number(positionalMax || 45000);
 const dumpTransitions = args.includes('--verbose');
 const dumpRooms = args.includes('--dump-rooms');
+const dumpOw = args.includes('--dump-ow');
 const getArgVal = (prefix) => {
   const hit = args.find((a) => a.startsWith(prefix));
   return hit ? hit.slice(prefix.length) : null;
@@ -105,6 +106,7 @@ function dumpRoomWithPhysics(gs, bot) {
   let stalledRoomFrames = 0;
   let roomFrames = 0;
   const dumpedIndoorRooms = new Set();
+  const dumpedOwRooms = new Set();
 
   for (let f = 0; f < maxFrames; f += 1) {
     const gs = bot.tick(runner);
@@ -114,7 +116,7 @@ function dumpRoomWithPhysics(gs, bot) {
     if (roomKey !== lastRoomKey) {
       if (dumpTransitions) {
         console.log(
-          `[f=${f}] ${bot.stage} gp=${gs.gameplayType} in=${gs.isIndoor} map=0x${gs.mapId.toString(16)} rm=0x${gs.mapRoom.toString(16)} link=(${gs.linkX},${gs.linkY}) t=(${gs.linkTx},${gs.linkTy}) hp=${gs.health} sh=${gs.shieldLevel} sw=${gs.swordLevel} sk=${gs.smallKeys} bk=${gs.hasBossKey} toad=${gs.hasToadstool} pow=${gs.powderCount} tarin=${gs.tarinFlag} tk=${gs.hasTailKey} inv=[${gs.slotB.toString(16)},${gs.slotA.toString(16)}|${gs.inv.map((x) => x.toString(16)).join(',')}] ent=${gs.entities.map((e) => `${e.type.toString(16)}@(${e.x},${e.y})`).join(',')}`
+          `[f=${f}] ${bot.stage} gp=${gs.gameplayType} in=${gs.isIndoor} map=0x${gs.mapId.toString(16)} rm=0x${gs.mapRoom.toString(16)} link=(${gs.linkX},${gs.linkY}) t=(${gs.linkTx},${gs.linkTy}) hp=${gs.health} sh=${gs.shieldLevel} sw=${gs.swordLevel} sk=${gs.smallKeys} bk=${gs.hasBossKey} bw=${gs.hasBowWow} br=${gs.braceletLevel} toad=${gs.hasToadstool} pow=${gs.powderCount} tarin=${gs.tarinFlag} tk=${gs.hasTailKey} inv=[${gs.slotB.toString(16)},${gs.slotA.toString(16)}|${gs.inv.map((x) => x.toString(16)).join(',')}] ent=${gs.entities.map((e) => `${e.type.toString(16)}@(${e.x},${e.y})`).join(',')}`
         );
       }
       lastRoomKey = roomKey;
@@ -135,7 +137,23 @@ function dumpRoomWithPhysics(gs, bot) {
           .filter((w) => w.pos !== 0xff && (w.map !== 0 || w.room !== 0))
           .map((w) => ({ t: [w.tx, w.ty], c: w.cat, m: w.map, r: '0x' + w.room.toString(16), dst: [w.dstX, w.dstY] }));
         console.log(
-          `=== ROOM INDOOR map=0x${gs.mapId.toString(16)} rm=0x${gs.mapRoom.toString(16)} ss=${gs.isSideScroll} rs=0x${gs.roomStatus.toString(16)} sk=${gs.smallKeys} bk=${gs.hasBossKey} link=(${gs.linkX},${gs.linkY}) ===`
+          `=== ROOM INDOOR map=0x${gs.mapId.toString(16)} rm=0x${gs.mapRoom.toString(16)} ss=${gs.isSideScroll} rs=0x${gs.roomStatus.toString(16)} sk=${gs.smallKeys} bk=${gs.hasBossKey} bw=${gs.hasBowWow} br=${gs.braceletLevel} link=(${gs.linkX},${gs.linkY}) ===`
+        );
+        console.log(dumpRoomWithPhysics(gs, bot));
+        console.log('  WARPS:', JSON.stringify(wlist));
+        console.log('  ENTS:', gs.entities.map((e) => `0x${e.type.toString(16)}@(${e.x},${e.y}) st=${e.status}/${e.state} hp=${e.hp}`).join(', '));
+      }
+    }
+
+    if (dumpOw && gs.isIndoor === 0 && (gs.hasInstrument1 & 0x02) !== 0 && gs.roomTransition === 0 && roomFrames >= 12) {
+      const ork = `0:${gs.mapRoom.toString(16)}`;
+      if (!dumpedOwRooms.has(ork)) {
+        dumpedOwRooms.add(ork);
+        const wlist = gs.warps
+          .filter((w) => w.pos !== 0xff && (w.map !== 0 || w.room !== 0))
+          .map((w) => ({ t: [w.tx, w.ty], c: w.cat, m: w.map, r: '0x' + w.room.toString(16), dst: [w.dstX, w.dstY] }));
+        console.log(
+          `=== ROOM OW rm=0x${gs.mapRoom.toString(16)} rs=0x${gs.roomStatus.toString(16)} bw=${gs.hasBowWow} link=(${gs.linkX},${gs.linkY}) ===`
         );
         console.log(dumpRoomWithPhysics(gs, bot));
         console.log('  WARPS:', JSON.stringify(wlist));
