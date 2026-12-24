@@ -17,8 +17,8 @@ Este documento permite que otra IA (o sesión nueva) retome el proyecto exactame
 
 ## 2. Estado al pausar
 
-- D2 completada desde `m8` en **23,832 fotogramas** y desde `m7` en **40,628 fotogramas**. Ambas pruebas terminaron con **13/13 hitos**, **0 muertes**, **40/40 de vida** y el Cuerno de Caracola.
-- El checkpoint `m9` está en el exterior de D2, sala `0x24`. El arranque en frío final quedó interrumpido después de verificar la entrada a D2 en el fotograma 58,049. La revisión previa del combate llegó al Genio en frío y murió en la segunda forma.
+- **Fase 3B (D2) completa y verificada**: `M10_D2_CLEAR` alcanzada desde `m8` (**23,832 f**), desde `m7` (**40,628 f**) y en arranque en frío completo (**81,437 f** / **1363.48 s**), todas con **13/13 hitos**, **0 muertes**, **40/40 de vida** y el Cuerno de Caracola. Smoke test en Chromium headless pasado con HTTP 200 para el núcleo y los tres capítulos, y `0` errores de consola/página.
+- El checkpoint `m9` está en el exterior de D2, sala `0x24`.
 - El borrador local de D3 devolvió a BowWow y consiguió a Yoshi en pruebas por checkpoint con 0 muertes. El tramo posterior obtuvo comida para perro y murió en `0xe2` al ir a casa de Sale. Quedaron guardados `m9-bowwow`, `m9-yoshi`, el borrador con su runner en `roms/.checkpoints/d3-draft/` y las trazas en `roms/.checkpoints/logs/`.
 - La aplicación carga los capítulos `bot/d1-tail-cave.js`, `bot/ow-bowwow.js` y `bot/d2-bottle-grotto.js`. Los checkpoints y el borrador siguen ignorados por Git. Consulta [PROGRESS.md](PROGRESS.md) para el detalle de las verificaciones.
 

@@ -23,18 +23,19 @@ Bot 100 % de solo lectura (`readByte` sobre WRAM/HRAM y tablas de colisión de l
   - `M9_ENTER_D2`: `f=15748` (`263.66 s` desde `m7`; `bw → m8`: `4,604 f` / `77.08 s`) — entrada a Gruta del Cántaro (`0x01:0x36`, `hp=12`).
 - **Smoke test en Chromium headless (CDP)** en `http://127.0.0.1:8765/?scene=gbc&speed=max`: `gbc-bot.js` y `bot/d1-tail-cave.js` con HTTP `200`, `window.AlwaysOnBot` listo, `0` errores de consola/página.
 
-## Fase 3B · Gruta del Cántaro
+## Fase 3B · Gruta del Cántaro (completa)
 
-Las dos pruebas por checkpoint alcanzaron `M10_D2_CLEAR` en la sala exterior `0x24`, con **13/13 hitos**, **0 muertes** y **40/40 de vida**.
+Todas las pruebas (desde checkpoints y arranque en frío) alcanzaron `M10_D2_CLEAR` en la sala exterior `0x24`, con **13/13 hitos**, **0 muertes** y **40/40 de vida**.
 
 | Origen | Fotogramas | Tiempo de juego |
 | --- | ---: | ---: |
 | `m8`, entrada a D2 | 23,832 | 399.01 s |
 | `m7`, salida de D1 | 40,628 | 680.22 s |
+| Arranque en frío (`f=0`) | 81,437 | 1363.48 s (`22m 43.5s`) |
 
-El arranque en frío con el código final se interrumpió al pausar el desarrollo. Su último hito observado fue `M9_ENTER_D2` en el fotograma 58,049, con 12 de vida. La versión anterior llegó al Genio desde el arranque en frío y murió ante la segunda forma. El código final esquiva esa fase con la Pluma de Roc.
+Hito final del arranque en frío: `M10_D2_CLEAR` en `f=81437`, `0x00:0x24`, `hp=40/40`, `powder=20`, `tailKey=1`, `bossKey=1`, `0` muertes, `13/13` hitos (`M9_ENTER_D2` en `f=58049`, `M8_BOWWOW` en `f=53472`).
 
-Chromium headless cargó el núcleo y los tres capítulos de D1, BowWow y D2 con HTTP 200 y `window.AlwaysOnBot` disponible. La prueba registró 0 errores de página o consola y se hizo antes de los últimos ajustes de combate.
+**Smoke test en Chromium headless (CDP)** sobre `http://127.0.0.1:8765/?scene=gbc&speed=max`: `gbc-bot.js`, `bot/d1-tail-cave.js`, `bot/ow-bowwow.js` y `bot/d2-bottle-grotto.js` con HTTP `200`, `window.AlwaysOnBot` disponible (`createBot` listo), `0` errores de consola y `0` errores de página.
 
 ## Fase 4 · Avance local
 
@@ -55,7 +56,7 @@ Chromium headless cargó el núcleo y los tres capítulos de D1, BowWow y D2 con
 ## Hoja de ruta
 
 - **Fase 3A (completa)**: `M8_BOWWOW` (cueva de los Moblins + rescate de BowWow) → `M9_ENTER_D2` (Pantano de Goponga + entrada a Gruta del Cántaro).
-- **Fase 3B (verificada desde checkpoints)**: `M10_D2_CLEAR` — `bot/d2-bottle-grotto.js` (Brazalete de Poder, puzle Pols Voice/Keese/Stalfos, Llave Pesadilla, Hinox, Genie, Cuerno de Caracola).
+- **Fase 3B (completa)**: `M10_D2_CLEAR` — `bot/d2-bottle-grotto.js` (Brazalete de Poder, puzle Pols Voice/Keese/Stalfos, Llave Pesadilla, Hinox, Genie, Cuerno de Caracola) verificada en `m8`, `m7`, arranque en frío (`81,437 f`, `0` muertes) y Chromium headless.
 - **Fase 4**: `M11_SLIME_KEY` → `M12_ENTER_D3` → `M13_D3_CLEAR` (Caverna de las Llaves).
 
 ## Comandos para reanudar verificación
