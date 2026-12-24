@@ -1,14 +1,22 @@
 (function () {
   'use strict';
 
-  const THEMES = ['aurora', 'orbit', 'constellation', 'minimal'];
-  const THEME_LABELS = {
-    aurora: 'Aurora',
-    orbit: 'Órbita',
-    constellation: 'Constelación',
-    minimal: 'Minimal',
+  const SCENES = ['rain', 'ripples', 'window', 'nightsky'];
+  const SCENE_LABELS = {
+    rain: 'Lluvia',
+    ripples: 'Ondas',
+    window: 'Cristal',
+    nightsky: 'Cielo',
   };
-  const STORAGE_THEME_KEY = 'alwayson.theme';
+  const SCENE_FULL_LABELS = {
+    rain: 'Lluvia neón',
+    ripples: 'Ondas en agua',
+    window: 'Cristal con lluvia',
+    nightsky: 'Cielo nocturno',
+  };
+  const STORAGE_SCENE_KEY = 'alwayson.scene';
+  const STORAGE_PIN_CLOCK_KEY = 'alwayson.pinClock';
+  const HUD_IDLE_MS = 2800;
 
   // ---------------------------------------------------------------------------
   // Formatting & small helpers
@@ -21,32 +29,59 @@
     return [hours, minutes, seconds].map((n) => String(n).padStart(2, '0')).join(':');
   }
 
-  function formatClock(date) {
-    return (
-      String(date.getHours()).padStart(2, '0') +
-      ':' +
-      String(date.getMinutes()).padStart(2, '0')
-    );
+  function formatClock(date, withSeconds) {
+    const hh = String(date.getHours()).padStart(2, '0');
+    const mm = String(date.getMinutes()).padStart(2, '0');
+    if (!withSeconds) return `${hh}:${mm}`;
+    return `${hh}:${mm}:${String(date.getSeconds()).padStart(2, '0')}`;
   }
 
-  function loadSavedTheme() {
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function readStorage(key) {
     try {
-      const value = window.localStorage.getItem(STORAGE_THEME_KEY);
-      if (value && THEMES.includes(value)) {
-        return value;
-      }
+      return window.localStorage.getItem(key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeStorage(key, value) {
+    try {
+      window.localStorage.setItem(key, value);
     } catch (_) {
       // Ignore storage errors (private mode / restricted file://)
     }
-    return 'aurora';
   }
 
-  function saveTheme(theme) {
+  function loadInitialScene() {
     try {
-      window.localStorage.setItem(STORAGE_THEME_KEY, theme);
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = params.get('scene');
+      if (fromUrl && SCENES.includes(fromUrl)) {
+        return fromUrl;
+      }
     } catch (_) {
-      // Ignore storage errors
+      // Ignore URLSearchParams errors
     }
+    const saved = readStorage(STORAGE_SCENE_KEY);
+    if (saved && SCENES.includes(saved)) {
+      return saved;
+    }
+    return 'rain';
+  }
+
+  function loadInitialPinClock() {
+    return readStorage(STORAGE_PIN_CLOCK_KEY) === 'true';
   }
 
   function lerp(a, b, t) {
@@ -61,62 +96,42 @@
   }
 
   // ---------------------------------------------------------------------------
-  // AmbientRenderer — shared procedural Canvas 2D renderer
+  // SceneRenderer — 4 relaxing procedural retro/cyberpunk Canvas 2D scenes
   // ---------------------------------------------------------------------------
-  class AmbientRenderer {
+  class SceneRenderer {
     constructor(options) {
       this.canvas = options.canvas;
       this.ctx = this.canvas.getContext('2d', { alpha: false });
       this.compact = Boolean(options.compact);
-      this.theme = options.theme || 'aurora';
+      this.scene = SCENES.includes(options.scene) ? options.scene : 'rain';
       this.isAwake = Boolean(options.isAwake);
-      this.energy = this.isAwake ? 1 : 0.22;
+      this.energy = this.isAwake ? 1.0 : 0.26;
       this.width = 1;
       this.height = 1;
       this.dpr = 1;
       this.lastTime = 0;
-      this.phase = 0;
-      this.pointerX = 0.5;
-      this.pointerY = 0.5;
-      this.targetPointerX = 0.5;
-      this.targetPointerY = 0.5;
-      this.seedParticles();
-    }
+      this.elapsed = 0;
 
-    seedParticles() {
-      const dustCount = this.compact ? 18 : 44;
-      this.dust = [];
-      for (let i = 0; i < dustCount; i += 1) {
-        this.dust.push({
-          x: Math.random(),
-          y: Math.random(),
-          r: (this.compact ? 0.65 : 0.8) + Math.random() * (this.compact ? 1.1 : 1.7),
-          vx: (Math.random() - 0.5) * 0.008,
-          vy: -0.004 - Math.random() * 0.009,
-          alpha: 0.16 + Math.random() * 0.45,
-          twinkle: Math.random() * Math.PI * 2,
-        });
-      }
+      // Scene data pools
+      this.cityBack = [];
+      this.cityFront = [];
+      this.neonColumns = [];
+      this.rainDrops = [];
+      this.groundRipples = [];
+      this.waterRipples = [];
+      this.waterSparks = [];
+      this.waterSpawnTimer = 0;
+      this.bokeh = [];
+      this.condensation = [];
+      this.glassDrops = [];
+      this.stars = [];
+      this.ridgePointsBack = [];
+      this.ridgePointsFront = [];
+      this.shootingStar = null;
+      this.shootingTimer = 2.6;
 
-      const nodeCount = this.compact ? 16 : 42;
-      this.nodes = [];
-      for (let i = 0; i < nodeCount; i += 1) {
-        this.nodes.push({
-          x: Math.random(),
-          y: Math.random(),
-          vx: (Math.random() - 0.5) * 0.022,
-          vy: (Math.random() - 0.5) * 0.022,
-          r: (this.compact ? 1.1 : 1.5) + Math.random() * (this.compact ? 1.4 : 2.1),
-          hue: i % 3 === 0 ? 'emerald' : i % 3 === 1 ? 'cyan' : 'indigo',
-        });
-      }
-
-      this.orbs = [
-        { ring: 0.19, speed: 0.42, angle: 0.3, size: 6.5, color: [52, 211, 153] },
-        { ring: 0.28, speed: -0.29, angle: 2.1, size: 5.5, color: [34, 211, 238] },
-        { ring: 0.38, speed: 0.19, angle: 4.0, size: 7.2, color: [99, 102, 241] },
-        { ring: 0.47, speed: -0.14, angle: 5.1, size: 4.8, color: [45, 212, 191] },
-      ];
+      this.seedDynamicPools();
+      this.layoutStaticGeometry();
     }
 
     resize(width, height, dpr) {
@@ -126,11 +141,12 @@
       this.canvas.width = Math.round(this.width * this.dpr);
       this.canvas.height = Math.round(this.height * this.dpr);
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      this.layoutStaticGeometry();
     }
 
-    setTheme(theme) {
-      if (THEMES.includes(theme)) {
-        this.theme = theme;
+    setScene(scene) {
+      if (SCENES.includes(scene)) {
+        this.scene = scene;
       }
     }
 
@@ -138,401 +154,941 @@
       this.isAwake = Boolean(awake);
     }
 
-    setPointer(normX, normY) {
-      this.targetPointerX = Math.max(0, Math.min(1, normX));
-      this.targetPointerY = Math.max(0, Math.min(1, normY));
+    addRipple(px, py) {
+      const w = this.width;
+      const h = this.height;
+      if (w <= 0 || h <= 0) return;
+      const colors = [
+        [0, 240, 255],
+        [57, 255, 182],
+        [255, 46, 147],
+      ];
+      const c = colors[Math.floor(Math.random() * colors.length)];
+      this.waterRipples.push({
+        x: px / w,
+        y: py / h,
+        r: 4,
+        maxR: Math.min(w, h) * (0.16 + Math.random() * 0.14),
+        speed: (this.compact ? 42 : 70) + Math.random() * 28,
+        alpha: 0.78,
+        color: c,
+        rings: 3,
+      });
+      if (this.waterRipples.length > 26) {
+        this.waterRipples.shift();
+      }
+    }
+
+    seedDynamicPools() {
+      const rng = mulberry32(20261224);
+
+      // Rain streaks (3 depth layers)
+      const dropCount = this.compact ? 62 : 175;
+      this.rainDrops = [];
+      for (let i = 0; i < dropCount; i += 1) {
+        const layer = i % 3; // 0 = far, 1 = mid, 2 = near
+        const colorPick = rng();
+        const color =
+          colorPick < 0.56 ? [0, 240, 255] : colorPick < 0.8 ? [185, 240, 255] : [255, 64, 160];
+        this.rainDrops.push({
+          x: rng(),
+          y: rng(),
+          layer,
+          speed: (0.46 + layer * 0.24 + rng() * 0.18),
+          len: (this.compact ? 11 : 18) + layer * (this.compact ? 8 : 14) + rng() * 10,
+          alpha: 0.14 + layer * 0.14 + rng() * 0.12,
+          color,
+        });
+      }
+
+      // Ground ripples seeded lightly
+      this.groundRipples = [];
+      for (let i = 0; i < (this.compact ? 6 : 16); i += 1) {
+        this.groundRipples.push({
+          x: rng(),
+          y: 0.74 + rng() * 0.24,
+          r: rng() * 24,
+          maxR: (this.compact ? 14 : 26) + rng() * (this.compact ? 14 : 26),
+          alpha: 0.35 + rng() * 0.3,
+          color: rng() < 0.65 ? [0, 240, 255] : [255, 46, 147],
+        });
+      }
+
+      // Water surface ripples (pre-seed 3 subtle active rings)
+      this.waterRipples = [];
+      for (let i = 0; i < 3; i += 1) {
+        this.waterRipples.push({
+          x: 0.2 + rng() * 0.6,
+          y: 0.2 + rng() * 0.6,
+          r: 18 + i * 32,
+          maxR: 120 + rng() * 90,
+          speed: 44 + rng() * 20,
+          alpha: 0.52,
+          color: i === 1 ? [255, 46, 147] : i === 2 ? [57, 255, 182] : [0, 240, 255],
+          rings: 2,
+        });
+      }
+
+      // Water sparks / dust
+      this.waterSparks = [];
+      const sparkCount = this.compact ? 14 : 36;
+      for (let i = 0; i < sparkCount; i += 1) {
+        this.waterSparks.push({
+          x: rng(),
+          y: rng(),
+          r: 0.6 + rng() * 1.4,
+          vx: (rng() - 0.5) * 0.008,
+          vy: (rng() - 0.5) * 0.006,
+          phase: rng() * Math.PI * 2,
+          color: rng() < 0.5 ? [0, 240, 255] : rng() < 0.78 ? [57, 255, 182] : [255, 174, 66],
+        });
+      }
+
+      // Window bokeh orbs (smooth radial gradients, zero ctx.filter)
+      const bokehColors = [
+        [0, 240, 255],
+        [255, 46, 147],
+        [255, 174, 66],
+        [57, 255, 182],
+        [255, 92, 142],
+        [96, 165, 250],
+      ];
+      const bokehCount = this.compact ? 10 : 18;
+      this.bokeh = [];
+      for (let i = 0; i < bokehCount; i += 1) {
+        this.bokeh.push({
+          x: rng(),
+          y: 0.08 + rng() * 0.84,
+          r: (this.compact ? 0.09 : 0.07) + rng() * (this.compact ? 0.14 : 0.11),
+          vx: (rng() - 0.5) * 0.006,
+          vy: (rng() - 0.5) * 0.003,
+          alpha: 0.12 + rng() * 0.16,
+          pulsePhase: rng() * Math.PI * 2,
+          color: bokehColors[i % bokehColors.length],
+        });
+      }
+
+      // Static condensation beads on glass
+      const beadCount = this.compact ? 38 : 115;
+      this.condensation = [];
+      for (let i = 0; i < beadCount; i += 1) {
+        this.condensation.push({
+          x: rng(),
+          y: rng(),
+          r: 0.7 + Math.pow(rng(), 2) * (this.compact ? 1.8 : 2.6),
+          alpha: 0.16 + rng() * 0.34,
+          tint: rng() < 0.55 ? [170, 245, 255] : [255, 195, 224],
+        });
+      }
+
+      // Slowly sliding rain droplets leaving translucent wet trails
+      const slideCount = this.compact ? 7 : 18;
+      this.glassDrops = [];
+      for (let i = 0; i < slideCount; i += 1) {
+        this.glassDrops.push({
+          x: 0.04 + rng() * 0.92,
+          y: rng(),
+          r: (this.compact ? 2.1 : 2.8) + rng() * 2.2,
+          speed: 0.02 + rng() * 0.045,
+          trailLen: 0.08 + rng() * 0.22,
+          wobbleSeed: rng() * 100,
+          tint: rng() < 0.55 ? [0, 240, 255] : rng() < 0.8 ? [255, 174, 66] : [255, 46, 147],
+        });
+      }
+
+      // Night sky multi-temperature starfield
+      const starCount = this.compact ? 58 : 195;
+      this.stars = [];
+      for (let i = 0; i < starCount; i += 1) {
+        const temp = rng();
+        const color =
+          temp < 0.45 ? [210, 232, 255] : temp < 0.8 ? [246, 250, 255] : [255, 224, 172];
+        this.stars.push({
+          x: rng(),
+          y: rng() * 0.76,
+          r: rng() < 0.88 ? 0.55 + rng() * 1.15 : 1.5 + rng() * 1.1,
+          alpha: 0.28 + rng() * 0.65,
+          twinkleSpeed: 0.9 + rng() * 2.6,
+          phase: rng() * Math.PI * 2,
+          color,
+        });
+      }
+    }
+
+    layoutStaticGeometry() {
+      const rng = mulberry32(84729);
+      const horizon = 0.73;
+
+      // Distant silhouette skyline
+      this.cityBack = [];
+      let bx = -0.02;
+      while (bx < 1.04) {
+        const bw = 0.032 + rng() * 0.056;
+        const bh = 0.1 + rng() * 0.28;
+        this.cityBack.push({
+          x: bx,
+          w: bw,
+          h: bh,
+          top: horizon - bh,
+          stepped: rng() > 0.55,
+          antenna: rng() > 0.62,
+          antennaH: 0.03 + rng() * 0.06,
+          beaconPhase: rng() * Math.PI * 2,
+          beaconColor: rng() > 0.45 ? '#ff2e93' : '#00f0ff',
+        });
+        bx += bw + rng() * 0.012;
+      }
+
+      // Foreground detailed skyline + sparse window grid + vertical neon signs
+      this.cityFront = [];
+      this.neonColumns = [];
+      const signPalette = [
+        [0, 240, 255],
+        [255, 46, 147],
+        [57, 255, 182],
+        [255, 174, 66],
+      ];
+      let fx = -0.01;
+      let signCount = 0;
+      while (fx < 1.02) {
+        const fw = 0.044 + rng() * 0.072;
+        const fh = 0.09 + rng() * 0.29;
+        const top = horizon - fh;
+        const cols = Math.max(2, Math.floor(fw * 115));
+        const rows = Math.max(3, Math.floor(fh * 78));
+        const windows = [];
+        for (let r = 1; r < rows - 1; r += 1) {
+          for (let c = 1; c < cols - 1; c += 1) {
+            if (rng() > 0.78) {
+              const wc = rng();
+              windows.push({
+                rx: c / cols,
+                ry: r / rows,
+                rw: 0.48 / cols,
+                rh: 0.44 / rows,
+                color:
+                  wc < 0.55
+                    ? 'rgba(0, 240, 255, 0.52)'
+                    : wc < 0.8
+                      ? 'rgba(255, 174, 66, 0.55)'
+                      : 'rgba(255, 46, 147, 0.46)',
+              });
+            }
+          }
+        }
+
+        let neonSign = null;
+        if (signCount < 4 && fw > 0.05 && fh > 0.16 && rng() > 0.34) {
+          const col = signPalette[signCount % signPalette.length];
+          const sx = fx + (rng() < 0.5 ? fw * 0.16 : fw * 0.76);
+          const sy = top + fh * (0.16 + rng() * 0.12);
+          const sh = Math.min(0.11, fh * 0.48);
+          neonSign = { x: sx, y: sy, h: sh, color: col, phase: rng() * Math.PI * 2 };
+          this.neonColumns.push({ x: sx, w: 0.018 + rng() * 0.022, color: col, phase: neonSign.phase });
+          signCount += 1;
+        } else if (rng() > 0.6) {
+          const col = signPalette[Math.floor(rng() * signPalette.length)];
+          this.neonColumns.push({ x: fx + fw * 0.5, w: 0.014 + rng() * 0.018, color: col, phase: rng() * Math.PI * 2 });
+        }
+
+        this.cityFront.push({
+          x: fx,
+          w: fw,
+          h: fh,
+          top,
+          windows,
+          neonSign,
+          spire: rng() > 0.7,
+          spireH: 0.03 + rng() * 0.05,
+          beaconPhase: rng() * Math.PI * 2,
+          beaconColor: rng() > 0.5 ? '#ff2e93' : '#39ffb6',
+        });
+        fx += fw + rng() * 0.014;
+      }
+
+      // Nightsky layered mountain ridges
+      const mRng = mulberry32(44192);
+      this.ridgePointsBack = [];
+      this.ridgePointsFront = [];
+      const steps = 22;
+      for (let i = 0; i <= steps; i += 1) {
+        const u = i / steps;
+        const backPeak =
+          0.74 -
+          Math.sin(u * Math.PI * 2.1 + 0.4) * 0.055 -
+          Math.abs(Math.sin(u * Math.PI * 5.2 + 1.1)) * 0.035 -
+          mRng() * 0.018;
+        const frontPeak =
+          0.83 -
+          Math.sin(u * Math.PI * 1.8 + 1.9) * 0.042 -
+          Math.cos(u * Math.PI * 4.4) * 0.024 -
+          mRng() * 0.014;
+        this.ridgePointsBack.push({ x: u, y: backPeak });
+        this.ridgePointsFront.push({ x: u, y: frontPeak });
+      }
     }
 
     render(nowMs) {
       const ctx = this.ctx;
       const w = this.width;
       const h = this.height;
-
       const rawDt = this.lastTime ? (nowMs - this.lastTime) / 1000 : 1 / 60;
       const dt = Math.min(Math.max(rawDt, 0.001), 0.12);
       this.lastTime = nowMs;
 
-      const targetEnergy = this.isAwake ? 1.0 : 0.22;
-      this.energy = lerp(this.energy, targetEnergy, Math.min(1, dt * 3.2));
-
-      const motionFactor = prefersReducedMotion() ? 0.22 : 1;
-      this.phase += dt * (0.28 + 0.72 * this.energy) * motionFactor;
-
-      this.pointerX = lerp(this.pointerX, this.targetPointerX, Math.min(1, dt * 2.6));
-      this.pointerY = lerp(this.pointerY, this.targetPointerY, Math.min(1, dt * 2.6));
+      const targetEnergy = this.isAwake ? 1.0 : 0.26;
+      this.energy = lerp(this.energy, targetEnergy, Math.min(1, dt * 3.0));
+      const motion = prefersReducedMotion() ? 0.22 : 1;
+      this.elapsed += dt * (0.35 + 0.65 * this.energy) * motion;
 
       ctx.globalCompositeOperation = 'source-over';
-      this.drawBase(ctx, w, h);
-
-      switch (this.theme) {
-        case 'orbit':
-          this.drawOrbit(ctx, w, h, dt);
+      switch (this.scene) {
+        case 'ripples':
+          this.drawRipplesScene(ctx, w, h, dt, motion);
           break;
-        case 'constellation':
-          this.drawConstellation(ctx, w, h, dt);
+        case 'window':
+          this.drawWindowScene(ctx, w, h, dt, motion);
           break;
-        case 'minimal':
-          this.drawMinimal(ctx, w, h);
+        case 'nightsky':
+          this.drawNightSkyScene(ctx, w, h, dt, motion);
           break;
-        case 'aurora':
+        case 'rain':
         default:
-          this.drawAurora(ctx, w, h, dt);
+          this.drawRainScene(ctx, w, h, dt, motion);
           break;
       }
-
       ctx.globalCompositeOperation = 'source-over';
     }
 
-    drawBase(ctx, w, h) {
-      const grad = ctx.createRadialGradient(
-        w * 0.5,
-        h * 0.44,
-        Math.min(w, h) * 0.04,
-        w * 0.5,
-        h * 0.5,
-        Math.max(w, h) * 0.78
-      );
-      if (this.energy > 0.5) {
-        grad.addColorStop(0, '#0a1428');
-        grad.addColorStop(0.55, '#060b18');
-        grad.addColorStop(1, '#03050c');
-      } else {
-        grad.addColorStop(0, '#090e1c');
-        grad.addColorStop(0.58, '#050811');
-        grad.addColorStop(1, '#02040a');
-      }
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-    }
-
-    drawAurora(ctx, w, h, dt) {
-      const t = this.phase;
+    // -------------------------------------------------------------------------
+    // Scene 1: Lluvia neón (cyberpunk skyline + wet reflective street + rain)
+    // -------------------------------------------------------------------------
+    drawRainScene(ctx, w, h, dt, motion) {
       const e = this.energy;
+      const t = this.elapsed;
+      const horizonY = h * 0.73;
 
-      const ribbons = [
-        {
-          yBase: 0.34,
-          amp: 0.11,
-          freq: 1.5,
-          speed: 0.42,
-          thickness: 0.34,
-          active: [52, 211, 153],
-          paused: [71, 85, 135],
-          alpha: 0.24,
-        },
-        {
-          yBase: 0.5,
-          amp: 0.14,
-          freq: 1.15,
-          speed: -0.31,
-          thickness: 0.38,
-          active: [34, 211, 238],
-          paused: [79, 90, 148],
-          alpha: 0.21,
-        },
-        {
-          yBase: 0.64,
-          amp: 0.09,
-          freq: 1.85,
-          speed: 0.26,
-          thickness: 0.3,
-          active: [99, 102, 241],
-          paused: [67, 74, 122],
-          alpha: 0.2,
-        },
-        {
-          yBase: 0.26,
-          amp: 0.08,
-          freq: 2.1,
-          speed: -0.22,
-          thickness: 0.24,
-          active: [45, 212, 191],
-          paused: [62, 74, 118],
-          alpha: 0.15,
-        },
-      ];
+      // Sky gradient
+      const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+      sky.addColorStop(0, '#04060d');
+      sky.addColorStop(0.42, '#070c1c');
+      sky.addColorStop(0.82, '#10122c');
+      sky.addColorStop(1, '#18102e');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, horizonY + 2);
 
+      // Soft atmospheric neon smog glows
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      const cyanFog = ctx.createRadialGradient(w * 0.24, horizonY * 0.88, 10, w * 0.24, horizonY * 0.88, w * 0.44);
+      cyanFog.addColorStop(0, `rgba(0, 240, 255, ${(0.18 * e).toFixed(3)})`);
+      cyanFog.addColorStop(1, 'rgba(0, 240, 255, 0)');
+      ctx.fillStyle = cyanFog;
+      ctx.fillRect(0, 0, w, horizonY + 4);
 
-      for (let i = 0; i < ribbons.length; i += 1) {
-        const r = ribbons[i];
-        const mix = (e - 0.22) / 0.78;
-        const cr = Math.round(lerp(r.paused[0], r.active[0], Math.max(0, Math.min(1, mix))));
-        const cg = Math.round(lerp(r.paused[1], r.active[1], Math.max(0, Math.min(1, mix))));
-        const cb = Math.round(lerp(r.paused[2], r.active[2], Math.max(0, Math.min(1, mix))));
-        const bandH = h * r.thickness;
-        const alpha = r.alpha * (0.45 + 0.55 * e);
+      const magFog = ctx.createRadialGradient(w * 0.76, horizonY * 0.82, 10, w * 0.76, horizonY * 0.82, w * 0.46);
+      magFog.addColorStop(0, `rgba(255, 46, 147, ${(0.16 * e).toFixed(3)})`);
+      magFog.addColorStop(1, 'rgba(255, 46, 147, 0)');
+      ctx.fillStyle = magFog;
+      ctx.fillRect(0, 0, w, horizonY + 4);
+      ctx.restore();
 
-        const xShift = (this.pointerX - 0.5) * (this.compact ? 0 : 28 * (i + 1) * 0.4);
-        const yShift = (this.pointerY - 0.5) * (this.compact ? 0 : 20);
+      // Back skyline silhouettes
+      for (let i = 0; i < this.cityBack.length; i += 1) {
+        const b = this.cityBack[i];
+        const bx = b.x * w;
+        const bw = b.w * w;
+        const by = b.top * h;
+        const bh = horizonY - by;
+        ctx.fillStyle = 'rgba(10, 14, 30, 0.94)';
+        ctx.fillRect(bx, by, bw, bh);
+        if (b.stepped) {
+          ctx.fillRect(bx + bw * 0.22, by - bh * 0.1, bw * 0.56, bh * 0.12);
+        }
+        if (b.antenna) {
+          const ax = bx + bw * 0.5;
+          const ay = by - b.antennaH * h;
+          ctx.strokeStyle = 'rgba(92, 124, 168, 0.35)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(ax, by);
+          ctx.lineTo(ax, ay);
+          ctx.stroke();
+          const pulse = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * 2.1 + b.beaconPhase), 2);
+          ctx.fillStyle = b.beaconColor;
+          ctx.globalAlpha = pulse * (0.45 + 0.55 * e);
+          ctx.beginPath();
+          ctx.arc(ax, ay, this.compact ? 1.2 : 1.7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
 
-        const grad = ctx.createLinearGradient(0, h * r.yBase - bandH, 0, h * r.yBase + bandH);
-        grad.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, 0)`);
-        grad.addColorStop(0.5, `rgba(${cr}, ${cg}, ${cb}, ${alpha.toFixed(3)})`);
-        grad.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+      // Foreground cyberpunk skyline + windows + vertical neon signs
+      for (let i = 0; i < this.cityFront.length; i += 1) {
+        const b = this.cityFront[i];
+        const bx = b.x * w;
+        const bw = b.w * w;
+        const by = b.top * h;
+        const bh = horizonY - by;
+        ctx.fillStyle = '#050812';
+        ctx.fillRect(bx, by, bw, bh);
 
-        ctx.fillStyle = grad;
+        // Subtle cyan/slate roof edge highlight
+        ctx.fillStyle = `rgba(0, 240, 255, ${(0.08 + 0.08 * e).toFixed(3)})`;
+        ctx.fillRect(bx, by, bw, 1.2);
+
+        // Sparse lit windows
+        if (!this.compact || i % 2 === 0) {
+          for (let j = 0; j < b.windows.length; j += 1) {
+            const win = b.windows[j];
+            ctx.fillStyle = win.color;
+            ctx.globalAlpha = 0.42 + 0.58 * e;
+            ctx.fillRect(bx + win.rx * bw, by + win.ry * bh, Math.max(1.5, win.rw * bw), Math.max(1.5, win.rh * bh));
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Spire + blinking beacon
+        if (b.spire) {
+          const sx = bx + bw * 0.5;
+          const sy = by - b.spireH * h;
+          ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(sx, by);
+          ctx.lineTo(sx, sy);
+          ctx.stroke();
+          const pulse = 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.7 + b.beaconPhase), 3);
+          ctx.fillStyle = b.beaconColor;
+          ctx.globalAlpha = pulse * (0.4 + 0.6 * e);
+          ctx.beginPath();
+          ctx.arc(sx, sy, this.compact ? 1.4 : 2.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+
+        // Glowing vertical neon sign strip
+        if (b.neonSign) {
+          const ns = b.neonSign;
+          const nx = ns.x * w;
+          const ny = ns.y * h;
+          const nh = ns.h * h;
+          const [r, g, bl] = ns.color;
+          const flicker = 0.84 + 0.16 * Math.sin(t * 3.8 + ns.phase);
+          const alpha = flicker * (0.4 + 0.6 * e);
+
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const halo = ctx.createRadialGradient(nx, ny + nh * 0.5, 0, nx, ny + nh * 0.5, nh * 0.9);
+          halo.addColorStop(0, `rgba(${r}, ${g}, ${bl}, ${(0.28 * alpha).toFixed(3)})`);
+          halo.addColorStop(1, `rgba(${r}, ${g}, ${bl}, 0)`);
+          ctx.fillStyle = halo;
+          ctx.fillRect(nx - nh * 0.9, ny - nh * 0.4, nh * 1.8, nh * 1.8);
+
+          ctx.fillStyle = `rgba(${r}, ${g}, ${bl}, ${(0.9 * alpha).toFixed(3)})`;
+          const barW = this.compact ? 2.5 : 4.2;
+          ctx.fillRect(nx - barW * 0.5, ny, barW, nh);
+          ctx.restore();
+        }
+      }
+
+      // Wet reflective street horizon band
+      const streetGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+      streetGrad.addColorStop(0, '#0a1022');
+      streetGrad.addColorStop(0.2, '#060a16');
+      streetGrad.addColorStop(1, '#03050a');
+      ctx.fillStyle = streetGrad;
+      ctx.fillRect(0, horizonY, w, h - horizonY);
+
+      // Subtle glowing horizon seam
+      const seamGrad = ctx.createLinearGradient(0, 0, w, 0);
+      seamGrad.addColorStop(0, 'rgba(0, 240, 255, 0.08)');
+      seamGrad.addColorStop(0.32, `rgba(0, 240, 255, ${(0.34 * e).toFixed(3)})`);
+      seamGrad.addColorStop(0.68, `rgba(255, 46, 147, ${(0.28 * e).toFixed(3)})`);
+      seamGrad.addColorStop(1, 'rgba(255, 46, 147, 0.08)');
+      ctx.fillStyle = seamGrad;
+      ctx.fillRect(0, horizonY - 1, w, 2);
+
+      // Shimmering reflected neon columns in wet street
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const streetH = h - horizonY;
+      for (let i = 0; i < this.neonColumns.length; i += 1) {
+        const col = this.neonColumns[i];
+        const [r, g, b] = col.color;
+        const cx = col.x * w;
+        const cw = col.w * w;
+        const bands = this.compact ? 9 : 16;
+        for (let s = 0; s < bands; s += 1) {
+          const u = s / bands;
+          const y = horizonY + 3 + u * streetH * 0.92;
+          const sway = Math.sin(t * 2.4 + u * 18 + col.phase) * (2 + u * 8);
+          const segW = cw * (0.65 + u * 0.9);
+          const segH = Math.max(1.5, streetH / bands * 0.56);
+          const alpha = (1 - u * 0.72) * 0.22 * (0.35 + 0.65 * e);
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+          ctx.fillRect(cx - segW * 0.5 + sway, y, segW, segH);
+        }
+      }
+      ctx.restore();
+
+      // Ground rain ripples & micro-splashes
+      const rippleSpeed = dt * (0.45 + 0.55 * e) * motion;
+      for (let i = 0; i < this.groundRipples.length; i += 1) {
+        const rp = this.groundRipples[i];
+        rp.r += rippleSpeed * (this.compact ? 22 : 34);
+        if (rp.r >= rp.maxR) {
+          rp.r = 1;
+          rp.x = Math.random();
+          rp.y = 0.74 + Math.random() * 0.23;
+          rp.maxR = (this.compact ? 12 : 24) + Math.random() * (this.compact ? 14 : 26);
+        }
+        const progress = rp.r / rp.maxR;
+        const alpha = (1 - progress) * rp.alpha * (0.3 + 0.7 * e);
+        const [r, g, b] = rp.color;
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = this.compact ? 0.9 : 1.15;
         ctx.beginPath();
+        ctx.ellipse(rp.x * w, rp.y * h, rp.r, rp.r * 0.24, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
-        const steps = this.compact ? 14 : 24;
-        for (let s = 0; s <= steps; s += 1) {
-          const u = s / steps;
-          const x = u * w + xShift;
-          const wave =
-            Math.sin(u * Math.PI * r.freq + t * r.speed + i * 1.4) * h * r.amp +
-            Math.cos(u * Math.PI * (r.freq * 0.65) - t * r.speed * 0.7 + i) * h * (r.amp * 0.42);
-          const y = h * r.yBase + wave - bandH * 0.5 + yShift;
-          if (s === 0) ctx.moveTo(x - 40, y);
+      // 3 depth layers of diagonal rain streaks
+      const slopeX = -0.14;
+      const moveScale = dt * (0.4 + 0.6 * e) * motion;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < this.rainDrops.length; i += 1) {
+        const d = this.rainDrops[i];
+        d.y += d.speed * moveScale;
+        d.x += d.speed * slopeX * 0.55 * moveScale;
+        if (d.y > 1.04) {
+          d.y = -0.06 - Math.random() * 0.1;
+          d.x = Math.random() * 1.15;
+        }
+        if (d.x < -0.06) {
+          d.x += 1.12;
+        }
+        const x1 = d.x * w;
+        const y1 = d.y * h;
+        const x2 = x1 + d.len * slopeX;
+        const y2 = y1 - d.len;
+        const [r, g, b] = d.color;
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(d.alpha * (0.38 + 0.62 * e)).toFixed(3)})`;
+        ctx.lineWidth = d.layer === 2 ? (this.compact ? 1.1 : 1.45) : d.layer === 1 ? 0.95 : 0.7;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Scene 2: Ondas (top-down dark water surface with concentric neon ripples)
+    // -------------------------------------------------------------------------
+    drawRipplesScene(ctx, w, h, dt, motion) {
+      const e = this.energy;
+      const t = this.elapsed;
+      const minDim = Math.min(w, h);
+
+      // Deep midnight water base
+      const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+      bg.addColorStop(0, '#071422');
+      bg.addColorStop(0.55, '#040a14');
+      bg.addColorStop(1, '#02040a');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // 4 drifting neon surface reflections
+      const pools = [
+        { cx: 0.28 + Math.sin(t * 0.22) * 0.08, cy: 0.34 + Math.cos(t * 0.17) * 0.07, rad: 0.44, col: [0, 240, 255], a: 0.17 },
+        { cx: 0.72 + Math.cos(t * 0.19) * 0.08, cy: 0.62 + Math.sin(t * 0.23) * 0.08, rad: 0.42, col: [255, 46, 147], a: 0.14 },
+        { cx: 0.68 + Math.sin(t * 0.14) * 0.07, cy: 0.28 + Math.cos(t * 0.21) * 0.06, rad: 0.36, col: [57, 255, 182], a: 0.12 },
+        { cx: 0.32 + Math.cos(t * 0.16) * 0.06, cy: 0.74 + Math.sin(t * 0.18) * 0.05, rad: 0.32, col: [255, 174, 66], a: 0.09 },
+      ];
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < pools.length; i += 1) {
+        const p = pools[i];
+        const [r, g, b] = p.col;
+        const grad = ctx.createRadialGradient(p.cx * w, p.cy * h, 0, p.cx * w, p.cy * h, Math.max(w, h) * p.rad);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(p.a * (0.4 + 0.6 * e)).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // Subtle drifting horizontal caustic sheen lines
+      ctx.strokeStyle = `rgba(0, 240, 255, ${(0.032 * e).toFixed(3)})`;
+      ctx.lineWidth = 1;
+      const bandCount = this.compact ? 5 : 10;
+      for (let i = 0; i < bandCount; i += 1) {
+        const by = (i / bandCount) * h + Math.sin(t * 0.6 + i * 1.4) * 14;
+        ctx.beginPath();
+        for (let x = 0; x <= w; x += Math.max(28, Math.round(w / 20))) {
+          const y = by + Math.sin(x * 0.008 + t * 1.2 + i) * 6;
+          if (x === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
+        ctx.stroke();
+      }
 
-        for (let s = steps; s >= 0; s -= 1) {
-          const u = s / steps;
-          const x = u * w + xShift;
-          const wave =
-            Math.sin(u * Math.PI * r.freq + t * r.speed + i * 1.4) * h * r.amp +
-            Math.cos(u * Math.PI * (r.freq * 0.65) - t * r.speed * 0.7 + i) * h * (r.amp * 0.42);
-          const pinch = 0.7 + 0.3 * Math.sin(u * Math.PI);
-          const y = h * r.yBase + wave + bandH * 0.5 * pinch + yShift;
-          ctx.lineTo(x, y);
+      // Spawn periodic raindrops creating concentric ripple rings
+      this.waterSpawnTimer -= dt * (0.45 + 0.55 * e) * motion;
+      if (this.waterSpawnTimer <= 0) {
+        this.waterSpawnTimer = (this.compact ? 0.9 : 0.72) + Math.random() * 0.95;
+        const palette = [
+          [0, 240, 255],
+          [57, 255, 182],
+          [255, 46, 147],
+          [165, 243, 252],
+        ];
+        this.waterRipples.push({
+          x: 0.08 + Math.random() * 0.84,
+          y: 0.1 + Math.random() * 0.8,
+          r: 2,
+          maxR: minDim * (0.16 + Math.random() * 0.18),
+          speed: (this.compact ? 34 : 56) + Math.random() * 24,
+          alpha: 0.58 + Math.random() * 0.2,
+          color: palette[Math.floor(Math.random() * palette.length)],
+          rings: 2 + (Math.random() > 0.55 ? 1 : 0),
+        });
+        if (this.waterRipples.length > 26) {
+          this.waterRipples.shift();
         }
-
-        ctx.closePath();
-        ctx.fill();
       }
 
-      // Stardust particles
-      const driftScale = (0.35 + 0.65 * e) * dt;
-      for (let i = 0; i < this.dust.length; i += 1) {
-        const p = this.dust[i];
-        p.x = (p.x + p.vx * driftScale + 1) % 1;
-        p.y = (p.y + p.vy * driftScale + 1) % 1;
-        const twinkle = 0.6 + 0.4 * Math.sin(t * 1.8 + p.twinkle);
-        const a = p.alpha * twinkle * (0.4 + 0.6 * e);
-        ctx.fillStyle = `rgba(210, 244, 255, ${a.toFixed(3)})`;
+      // Draw expanding concentric rings
+      const stepDt = dt * (0.45 + 0.55 * e) * motion;
+      for (let i = this.waterRipples.length - 1; i >= 0; i -= 1) {
+        const rp = this.waterRipples[i];
+        rp.r += rp.speed * stepDt;
+        if (rp.r > rp.maxR + 46) {
+          this.waterRipples.splice(i, 1);
+          continue;
+        }
+        const [r, g, b] = rp.color;
+        for (let k = 0; k < rp.rings; k += 1) {
+          const ringR = rp.r - k * (this.compact ? 11 : 19);
+          if (ringR <= 1 || ringR > rp.maxR) continue;
+          const progress = ringR / rp.maxR;
+          const fade = Math.pow(1 - progress, 1.35);
+          const alpha = fade * rp.alpha * (1 - k * 0.26) * (0.38 + 0.62 * e);
+          ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = (1 - progress * 0.5) * (k === 0 ? (this.compact ? 1.5 : 2.1) : 1.15);
+          ctx.beginPath();
+          ctx.arc(rp.x * w, rp.y * h, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        // Bright impact core droplet on spawn
+        if (rp.r < 16) {
+          const coreA = (1 - rp.r / 16) * 0.85 * e;
+          ctx.fillStyle = `rgba(240, 253, 255, ${coreA.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(rp.x * w, rp.y * h, 2.2 * (1 - rp.r / 20), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Luminous drifting water dust
+      for (let i = 0; i < this.waterSparks.length; i += 1) {
+        const s = this.waterSparks[i];
+        s.x = (s.x + s.vx * stepDt + 1) % 1;
+        s.y = (s.y + s.vy * stepDt + 1) % 1;
+        const tw = 0.45 + 0.55 * Math.sin(t * 2.0 + s.phase);
+        const [r, g, b] = s.color;
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(0.45 * tw * (0.35 + 0.65 * e)).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
+        ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
         ctx.fill();
       }
-
       ctx.restore();
     }
 
-    drawOrbit(ctx, w, h, dt) {
-      const cx = w * 0.5 + (this.pointerX - 0.5) * (this.compact ? 0 : 22);
-      const cy = h * 0.5 + (this.pointerY - 0.5) * (this.compact ? 0 : 18);
-      const minDim = Math.min(w, h);
+    // -------------------------------------------------------------------------
+    // Scene 3: Cristal (rainy night window + smooth city bokeh + sliding drops)
+    // -------------------------------------------------------------------------
+    drawWindowScene(ctx, w, h, dt, motion) {
       const e = this.energy;
+      const t = this.elapsed;
+      const minDim = Math.min(w, h);
+      const stepDt = dt * (0.4 + 0.6 * e) * motion;
 
+      // Deep night glass background
+      const bg = ctx.createLinearGradient(0, 0, w * 0.4, h);
+      bg.addColorStop(0, '#070a18');
+      bg.addColorStop(0.5, '#09071a');
+      bg.addColorStop(1, '#04060e');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // Soft out-of-focus city bokeh orbs (pure radial gradients — super fast)
       ctx.save();
-
-      // Ambient center core glow
-      const coreGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, minDim * 0.54);
-      if (e > 0.5) {
-        coreGlow.addColorStop(0, `rgba(52, 211, 153, ${(0.22 * e).toFixed(3)})`);
-        coreGlow.addColorStop(0.42, `rgba(34, 211, 238, ${(0.1 * e).toFixed(3)})`);
-        coreGlow.addColorStop(1, 'rgba(34, 211, 238, 0)');
-      } else {
-        coreGlow.addColorStop(0, 'rgba(100, 116, 139, 0.14)');
-        coreGlow.addColorStop(1, 'rgba(100, 116, 139, 0)');
-      }
-      ctx.fillStyle = coreGlow;
-      ctx.beginPath();
-      ctx.arc(cx, cy, minDim * 0.54, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Concentric rings and orbiting orbs
       ctx.globalCompositeOperation = 'lighter';
-      const motion = (prefersReducedMotion() ? 0.25 : 1) * (0.28 + 0.72 * e);
-
-      for (let i = 0; i < this.orbs.length; i += 1) {
-        const orb = this.orbs[i];
-        const radius = minDim * orb.ring;
-        orb.angle += orb.speed * dt * motion;
-
-        ctx.strokeStyle = `rgba(148, 163, 184, ${(0.08 + 0.08 * e).toFixed(3)})`;
-        ctx.lineWidth = this.compact ? 1 : 1.2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-        ctx.stroke();
-
-        const ox = cx + Math.cos(orb.angle) * radius;
-        const oy = cy + Math.sin(orb.angle) * radius;
+      for (let i = 0; i < this.bokeh.length; i += 1) {
+        const orb = this.bokeh[i];
+        orb.x = (orb.x + orb.vx * stepDt + 1.2) % 1.2 - 0.1;
+        orb.y = (orb.y + orb.vy * stepDt + 1.2) % 1.2 - 0.1;
+        const bx = orb.x * w;
+        const by = orb.y * h;
+        const br = orb.r * minDim;
+        const pulse = 0.85 + 0.15 * Math.sin(t * 0.9 + orb.pulsePhase);
         const [r, g, b] = orb.color;
-        const mix = Math.max(0, Math.min(1, (e - 0.22) / 0.78));
-        const cr = Math.round(lerp(130, r, mix));
-        const cg = Math.round(lerp(145, g, mix));
-        const cb = Math.round(lerp(178, b, mix));
+        const a = orb.alpha * pulse * (0.42 + 0.58 * e);
 
-        // Soft glowing trail arc
-        const trailLen = orb.speed > 0 ? -0.9 : 0.9;
-        ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${(0.34 * (0.4 + 0.6 * e)).toFixed(3)})`;
-        ctx.lineWidth = this.compact ? 2 : 2.6;
+        const grad = ctx.createRadialGradient(bx, by, br * 0.12, bx, by, br);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(a * 0.95).toFixed(3)})`);
+        grad.addColorStop(0.68, `rgba(${r}, ${g}, ${b}, ${(a * 0.46).toFixed(3)})`);
+        grad.addColorStop(0.86, `rgba(${r}, ${g}, ${b}, ${(a * 0.62).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Cool dark glass condensation vignette
+      const glassTint = ctx.createRadialGradient(w * 0.5, h * 0.45, minDim * 0.15, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+      glassTint.addColorStop(0, 'rgba(6, 12, 24, 0.18)');
+      glassTint.addColorStop(1, 'rgba(3, 5, 12, 0.62)');
+      ctx.fillStyle = glassTint;
+      ctx.fillRect(0, 0, w, h);
+
+      // Tiny static condensation beads
+      for (let i = 0; i < this.condensation.length; i += 1) {
+        const c = this.condensation[i];
+        const [r, g, b] = c.tint;
+        const cx = c.x * w;
+        const cy = c.y * h;
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(c.alpha * (0.35 + 0.65 * e)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(cx, cy, c.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Sliding foreground raindrops with wet refraction trails
+      for (let i = 0; i < this.glassDrops.length; i += 1) {
+        const d = this.glassDrops[i];
+        d.y += d.speed * stepDt * (0.75 + 0.25 * Math.sin(t * 2.1 + d.wobbleSeed));
+        if (d.y > 1.08) {
+          d.y = -0.08 - Math.random() * 0.1;
+          d.x = 0.04 + Math.random() * 0.92;
+        }
+        const wob = Math.sin(d.y * 16 + d.wobbleSeed) * (this.compact ? 2 : 3.5);
+        const dx = d.x * w + wob;
+        const dy = d.y * h;
+        const tLen = d.trailLen * h;
+        const [r, g, b] = d.tint;
+
+        // Wet trail
+        const trail = ctx.createLinearGradient(dx, dy - tLen, dx, dy);
+        trail.addColorStop(0, 'rgba(180, 235, 255, 0)');
+        trail.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, ${(0.18 * (0.4 + 0.6 * e)).toFixed(3)})`);
+        trail.addColorStop(1, `rgba(220, 248, 255, ${(0.34 * (0.4 + 0.6 * e)).toFixed(3)})`);
+        ctx.strokeStyle = trail;
+        ctx.lineWidth = d.r * 0.72;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        if (trailLen < 0) {
-          ctx.arc(cx, cy, radius, orb.angle + trailLen, orb.angle);
-        } else {
-          ctx.arc(cx, cy, radius, orb.angle, orb.angle + trailLen);
-        }
+        ctx.moveTo(dx - wob * 0.4, dy - tLen);
+        ctx.lineTo(dx, dy);
         ctx.stroke();
 
-        // Orb halo
-        const size = this.compact ? orb.size * 0.7 : orb.size;
-        const glow = ctx.createRadialGradient(ox, oy, 0, ox, oy, size * 4.2);
-        glow.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, ${(0.88 * (0.45 + 0.55 * e)).toFixed(3)})`);
-        glow.addColorStop(0.35, `rgba(${cr}, ${cg}, ${cb}, ${(0.28 * (0.45 + 0.55 * e)).toFixed(3)})`);
-        glow.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
-        ctx.fillStyle = glow;
+        // Droplet body
+        ctx.fillStyle = `rgba(10, 16, 28, 0.48)`;
         ctx.beginPath();
-        ctx.arc(ox, oy, size * 4.2, 0, Math.PI * 2);
+        ctx.ellipse(dx, dy, d.r * 0.85, d.r * 1.15, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Orb core
-        ctx.fillStyle = `rgba(240, 253, 250, ${(0.85 * (0.45 + 0.55 * e)).toFixed(3)})`;
+        // Refracted rim glow & specular highlight
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(0.62 * (0.45 + 0.55 * e)).toFixed(3)})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(240, 252, 255, ${(0.82 * (0.45 + 0.55 * e)).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(ox, oy, size * 0.52, 0, Math.PI * 2);
+        ctx.arc(dx - d.r * 0.25, dy - d.r * 0.35, Math.max(1, d.r * 0.28), 0, Math.PI * 2);
         ctx.fill();
       }
-
-      ctx.restore();
     }
 
-    drawConstellation(ctx, w, h, dt) {
+    // -------------------------------------------------------------------------
+    // Scene 4: Cielo nocturno (stars, Milky Way, shooting star, ridge + tower)
+    // -------------------------------------------------------------------------
+    drawNightSkyScene(ctx, w, h, dt, motion) {
       const e = this.energy;
-      const moveScale = (prefersReducedMotion() ? 0.2 : 1) * (0.28 + 0.72 * e) * dt;
-      const parallaxX = (this.pointerX - 0.5) * (this.compact ? 0 : 28);
-      const parallaxY = (this.pointerY - 0.5) * (this.compact ? 0 : 22);
-      const linkDist = this.compact ? Math.min(w, h) * 0.32 : Math.min(w, h) * 0.22;
-      const mix = Math.max(0, Math.min(1, (e - 0.22) / 0.78));
+      const t = this.elapsed;
 
-      const pts = [];
-      for (let i = 0; i < this.nodes.length; i += 1) {
-        const n = this.nodes[i];
-        n.x += n.vx * moveScale;
-        n.y += n.vy * moveScale;
-        if (n.x < 0 || n.x > 1) {
-          n.vx *= -1;
-          n.x = Math.max(0, Math.min(1, n.x));
-        }
-        if (n.y < 0 || n.y > 1) {
-          n.vy *= -1;
-          n.y = Math.max(0, Math.min(1, n.y));
-        }
-        pts.push({
-          x: n.x * w + parallaxX * (0.4 + (i % 4) * 0.2),
-          y: n.y * h + parallaxY * (0.4 + (i % 4) * 0.2),
-          r: n.r,
-          hue: n.hue,
-        });
-      }
-
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-
-      // Soft background nebula tint
-      const nebula = ctx.createRadialGradient(w * 0.3, h * 0.32, 0, w * 0.3, h * 0.32, Math.max(w, h) * 0.58);
-      nebula.addColorStop(0, `rgba(16, 185, 129, ${(0.09 * e).toFixed(3)})`);
-      nebula.addColorStop(1, 'rgba(16, 185, 129, 0)');
-      ctx.fillStyle = nebula;
+      // Deep realistic zenith-to-horizon night gradient
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.88);
+      sky.addColorStop(0, '#02040a');
+      sky.addColorStop(0.36, '#050e1e');
+      sky.addColorStop(0.7, '#0b1b32');
+      sky.addColorStop(1, '#122238');
+      ctx.fillStyle = sky;
       ctx.fillRect(0, 0, w, h);
 
-      const nebula2 = ctx.createRadialGradient(w * 0.72, h * 0.68, 0, w * 0.72, h * 0.68, Math.max(w, h) * 0.55);
-      nebula2.addColorStop(0, `rgba(34, 211, 238, ${(0.08 * e).toFixed(3)})`);
-      nebula2.addColorStop(1, 'rgba(34, 211, 238, 0)');
-      ctx.fillStyle = nebula2;
-      ctx.fillRect(0, 0, w, h);
-
-      // Filaments
-      const lr = Math.round(lerp(120, 56, mix));
-      const lg = Math.round(lerp(136, 224, mix));
-      const lb = Math.round(lerp(168, 212, mix));
-      ctx.lineWidth = this.compact ? 0.9 : 1.1;
-
-      for (let i = 0; i < pts.length; i += 1) {
-        for (let j = i + 1; j < pts.length; j += 1) {
-          const dx = pts[i].x - pts[j].x;
-          const dy = pts[i].y - pts[j].y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < linkDist) {
-            const alpha = (1 - dist / linkDist) * 0.28 * (0.35 + 0.65 * e);
-            ctx.strokeStyle = `rgba(${lr}, ${lg}, ${lb}, ${alpha.toFixed(3)})`;
-            ctx.beginPath();
-            ctx.moveTo(pts[i].x, pts[i].y);
-            ctx.lineTo(pts[j].x, pts[j].y);
-            ctx.stroke();
-          }
-        }
-      }
-
-      // Luminous nodes
-      for (let i = 0; i < pts.length; i += 1) {
-        const p = pts[i];
-        const base =
-          p.hue === 'emerald'
-            ? [52, 211, 153]
-            : p.hue === 'cyan'
-              ? [34, 211, 238]
-              : [129, 140, 248];
-        const cr = Math.round(lerp(136, base[0], mix));
-        const cg = Math.round(lerp(150, base[1], mix));
-        const cb = Math.round(lerp(178, base[2], mix));
-
-        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 5.2);
-        g.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, ${(0.82 * (0.45 + 0.55 * e)).toFixed(3)})`);
-        g.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r * 5.2, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = `rgba(241, 245, 249, ${(0.88 * (0.4 + 0.6 * e)).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r * 0.72, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.restore();
-    }
-
-    drawMinimal(ctx, w, h) {
-      const cx = w * 0.5;
-      const cy = h * 0.48;
-      const minDim = Math.min(w, h);
-      const e = this.energy;
-      // 7-second breathing cycle
-      const breath = 0.5 + 0.5 * Math.sin(this.phase * ((Math.PI * 2) / 7));
-      const mix = Math.max(0, Math.min(1, (e - 0.22) / 0.78));
-
-      const outerR = minDim * (0.34 + 0.14 * breath);
-      const cr = Math.round(lerp(100, 52, mix));
-      const cg = Math.round(lerp(116, 211, mix));
-      const cb = Math.round(lerp(139, 153, mix));
-
-      const cr2 = Math.round(lerp(71, 34, mix));
-      const cg2 = Math.round(lerp(85, 211, mix));
-      const cb2 = Math.round(lerp(105, 238, mix));
-
+      // Subtle diagonal Milky Way band
       ctx.save();
+      ctx.translate(w * 0.5, h * 0.36);
+      ctx.rotate(-0.34);
       ctx.globalCompositeOperation = 'lighter';
-
-      const halo = ctx.createRadialGradient(cx, cy, minDim * 0.04, cx, cy, outerR);
-      halo.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, ${(0.22 * (0.3 + 0.7 * e)).toFixed(3)})`);
-      halo.addColorStop(0.5, `rgba(${cr2}, ${cg2}, ${cb2}, ${(0.1 * (0.3 + 0.7 * e)).toFixed(3)})`);
-      halo.addColorStop(1, `rgba(${cr2}, ${cg2}, ${cb2}, 0)`);
-      ctx.fillStyle = halo;
+      const mw = ctx.createRadialGradient(0, 0, 8, 0, 0, Math.max(w, h) * 0.52);
+      mw.addColorStop(0, `rgba(110, 175, 255, ${(0.12 * e).toFixed(3)})`);
+      mw.addColorStop(0.45, `rgba(60, 140, 220, ${(0.06 * e).toFixed(3)})`);
+      mw.addColorStop(1, 'rgba(20, 40, 90, 0)');
+      ctx.fillStyle = mw;
+      ctx.scale(1.65, 0.34);
       ctx.beginPath();
-      ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+      ctx.arc(0, 0, Math.max(w, h) * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Horizon atmospheric glow
+      const horGlow = ctx.createLinearGradient(0, h * 0.58, 0, h * 0.86);
+      horGlow.addColorStop(0, 'rgba(0, 240, 255, 0)');
+      horGlow.addColorStop(1, `rgba(0, 240, 255, ${(0.09 * e).toFixed(3)})`);
+      ctx.fillStyle = horGlow;
+      ctx.fillRect(0, h * 0.58, w, h * 0.3);
+
+      // Multi-temperature twinkling starfield
+      for (let i = 0; i < this.stars.length; i += 1) {
+        const s = this.stars[i];
+        const tw = 0.55 + 0.45 * Math.sin(t * s.twinkleSpeed + s.phase);
+        const [r, g, b] = s.color;
+        const a = s.alpha * tw * (0.45 + 0.55 * e);
+        const sx = s.x * w;
+        const sy = s.y * h;
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+        ctx.fill();
+        if (!this.compact && s.r > 1.7) {
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(a * 0.25).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, s.r * 3.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Shooting star lifecycle
+      const stepDt = dt * (0.45 + 0.55 * e) * motion;
+      if (!this.shootingStar) {
+        this.shootingTimer -= stepDt;
+        if (this.shootingTimer <= 0) {
+          this.shootingTimer = 4.6 + Math.random() * 6.5;
+          this.shootingStar = {
+            x: 0.14 + Math.random() * 0.62,
+            y: 0.08 + Math.random() * 0.26,
+            vx: 0.36 + Math.random() * 0.14,
+            vy: 0.15 + Math.random() * 0.08,
+            life: 0,
+            maxLife: 0.9 + Math.random() * 0.45,
+          };
+        }
+      } else {
+        const st = this.shootingStar;
+        st.life += stepDt;
+        st.x += st.vx * stepDt;
+        st.y += st.vy * stepDt;
+        if (st.life >= st.maxLife) {
+          this.shootingStar = null;
+        } else {
+          const p = st.life / st.maxLife;
+          const fade = Math.sin(p * Math.PI);
+          const hx = st.x * w;
+          const hy = st.y * h;
+          const tx = hx - st.vx * w * 0.24;
+          const ty = hy - st.vy * h * 0.24;
+          const tail = ctx.createLinearGradient(tx, ty, hx, hy);
+          tail.addColorStop(0, 'rgba(0, 240, 255, 0)');
+          tail.addColorStop(0.7, `rgba(140, 245, 255, ${(0.45 * fade * e).toFixed(3)})`);
+          tail.addColorStop(1, `rgba(255, 255, 255, ${(0.95 * fade * e).toFixed(3)})`);
+          ctx.strokeStyle = tail;
+          ctx.lineWidth = this.compact ? 1.4 : 2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(hx, hy);
+          ctx.stroke();
+
+          ctx.fillStyle = `rgba(255, 255, 255, ${(fade * e).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(hx, hy, this.compact ? 1.6 : 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Distant mountain ridge silhouette
+      this.drawRidge(ctx, this.ridgePointsBack, w, h, '#070f1d', `rgba(0, 240, 255, ${(0.1 * e).toFixed(3)})`);
+
+      // Radio tower / observatory silhouette perched on back ridge
+      const towerIdx = Math.floor(this.ridgePointsBack.length * 0.72);
+      const anchor = this.ridgePointsBack[towerIdx];
+      if (anchor) {
+        const ax = anchor.x * w;
+        const ay = anchor.y * h + 2;
+        const th = h * (this.compact ? 0.11 : 0.095);
+        ctx.strokeStyle = '#040812';
+        ctx.lineWidth = this.compact ? 1.6 : 2.1;
+        ctx.beginPath();
+        ctx.moveTo(ax - th * 0.16, ay + 6);
+        ctx.lineTo(ax, ay - th);
+        ctx.lineTo(ax + th * 0.16, ay + 6);
+        ctx.stroke();
+
+        // Crossbars
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(10, 20, 36, 0.9)';
+        ctx.beginPath();
+        ctx.moveTo(ax - th * 0.11, ay - th * 0.25);
+        ctx.lineTo(ax + th * 0.11, ay - th * 0.25);
+        ctx.moveTo(ax - th * 0.07, ay - th * 0.56);
+        ctx.lineTo(ax + th * 0.07, ay - th * 0.56);
+        ctx.stroke();
+
+        // Aviation blinking red beacon
+        const pulse = 0.22 + 0.78 * Math.pow(0.5 + 0.5 * Math.sin(t * 1.9), 4);
+        ctx.fillStyle = `rgba(255, 58, 92, ${(pulse * (0.45 + 0.55 * e)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(ax, ay - th, this.compact ? 1.8 : 2.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        const bGlow = ctx.createRadialGradient(ax, ay - th, 0, ax, ay - th, this.compact ? 10 : 18);
+        bGlow.addColorStop(0, `rgba(255, 46, 100, ${(0.45 * pulse * e).toFixed(3)})`);
+        bGlow.addColorStop(1, 'rgba(255, 46, 100, 0)');
+        ctx.fillStyle = bGlow;
+        ctx.beginPath();
+        ctx.arc(ax, ay - th, this.compact ? 10 : 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Foreground darker ridge
+      this.drawRidge(ctx, this.ridgePointsFront, w, h, '#03060c', 'rgba(0, 240, 255, 0.05)');
+    }
+
+    drawRidge(ctx, points, w, h, fill, stroke) {
+      if (!points || points.length < 2) return;
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let i = 0; i < points.length; i += 1) {
+        ctx.lineTo(points[i].x * w, points[i].y * h);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fillStyle = fill;
       ctx.fill();
 
-      ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${(0.16 * (0.35 + 0.65 * e)).toFixed(3)})`;
-      ctx.lineWidth = this.compact ? 1 : 1.3;
       ctx.beginPath();
-      ctx.arc(cx, cy, minDim * (0.24 + 0.06 * breath), 0, Math.PI * 2);
+      for (let i = 0; i < points.length; i += 1) {
+        const px = points[i].x * w;
+        const py = points[i].y * h;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1;
       ctx.stroke();
-
-      ctx.restore();
     }
   }
 
@@ -544,25 +1100,26 @@
     bgCanvas: document.getElementById('bgCanvas'),
     pipCanvas: document.getElementById('pipCanvas'),
     pipVideo: document.getElementById('pipVideo'),
-    clockDisplay: document.getElementById('clockDisplay'),
-    zenBtn: document.getElementById('zenBtn'),
-    fullscreenBtn: document.getElementById('fullscreenBtn'),
-    powerBtn: document.getElementById('powerBtn'),
-    powerLabel: document.getElementById('powerLabel'),
-    statusTitle: document.getElementById('statusTitle'),
-    timerDisplay: document.getElementById('timerDisplay'),
-    timerSub: document.getElementById('timerSub'),
+    hudTopbar: document.querySelector('.hud-topbar'),
+    hudDock: document.querySelector('.hud-dock'),
+    statusText: document.getElementById('statusText'),
     engineBadge: document.getElementById('engineBadge'),
     engineText: document.getElementById('engineText'),
     localHint: document.getElementById('localHint'),
+    clockDisplay: document.getElementById('clockDisplay'),
+    pinClockBtn: document.getElementById('pinClockBtn'),
+    fullscreenBtn: document.getElementById('fullscreenBtn'),
+    timerDisplay: document.getElementById('timerDisplay'),
+    timerSub: document.getElementById('timerSub'),
+    powerBtn: document.getElementById('powerBtn'),
+    powerIcon: document.getElementById('powerIcon'),
+    powerLabel: document.getElementById('powerLabel'),
+    timerPresets: document.getElementById('timerPresets'),
+    sceneSelector: document.getElementById('sceneSelector'),
     pipPrimaryBtn: document.getElementById('pipPrimaryBtn'),
     pipPrimaryLabel: document.getElementById('pipPrimaryLabel'),
     pipVideoBtn: document.getElementById('pipVideoBtn'),
     pipVideoLabel: document.getElementById('pipVideoLabel'),
-    timerPresets: document.getElementById('timerPresets'),
-    themeSelector: document.getElementById('themeSelector'),
-    zenPill: document.getElementById('zenPill'),
-    zenTimer: document.getElementById('zenTimer'),
     toast: document.getElementById('toast'),
   };
 
@@ -587,21 +1144,23 @@
 
   const state = {
     isAwake: false,
-    theme: loadSavedTheme(),
+    scene: loadInitialScene(),
+    pinClock: loadInitialPinClock(),
     presetMinutes: null,
     elapsedMs: 0,
     remainingMs: 0,
     lastTickAt: Date.now(),
-    isZen: false,
     isVideoPip: false,
     isVideoPlaying: false,
     isTogglingPip: false,
     programmaticVideoChange: false,
+    hudHovered: false,
+    hudHideTimer: null,
     wakeLocks: {
       main: null,
       docPip: null,
     },
-    miniSession: null, // { win, kind: 'docPip' | 'popup', renderer, rafId, ui, cleanup }
+    miniSession: null, // { win, kind: 'docPip' | 'popup', renderer, rafId, ui, removeListeners }
     streamInitialized: false,
     lastPipDrawMs: 0,
     lastUiSyncMs: 0,
@@ -610,17 +1169,17 @@
     tickerInterval: null,
   };
 
-  const bgRenderer = new AmbientRenderer({
+  const bgRenderer = new SceneRenderer({
     canvas: dom.bgCanvas,
     compact: false,
-    theme: state.theme,
+    scene: state.scene,
     isAwake: false,
   });
 
-  const pipRenderer = new AmbientRenderer({
+  const pipRenderer = new SceneRenderer({
     canvas: dom.pipCanvas,
     compact: true,
-    theme: state.theme,
+    scene: state.scene,
     isAwake: false,
   });
   pipRenderer.resize(480, 270, 1);
@@ -634,7 +1193,49 @@
     dom.toast.classList.add('is-visible');
     state.toastTimer = window.setTimeout(() => {
       dom.toast.classList.remove('is-visible');
-    }, durationMs || 3200);
+    }, durationMs || 2800);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Auto-hiding Video-Player HUD Controller
+  // ---------------------------------------------------------------------------
+  function isKeyboardFocusInHud() {
+    const active = document.activeElement;
+    if (!active || !(active instanceof HTMLElement)) return false;
+    const inHud =
+      (dom.hudTopbar && dom.hudTopbar.contains(active)) ||
+      (dom.hudDock && dom.hudDock.contains(active));
+    if (!inHud) return false;
+    try {
+      return active.matches(':focus-visible');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function scheduleHudHide(delayMs) {
+    window.clearTimeout(state.hudHideTimer);
+    if (!state.isAwake || state.hudHovered || isKeyboardFocusInHud()) {
+      dom.body.classList.remove('hud-hidden');
+      return;
+    }
+    state.hudHideTimer = window.setTimeout(() => {
+      if (state.isAwake && !state.hudHovered && !isKeyboardFocusInHud()) {
+        dom.body.classList.add('hud-hidden');
+      }
+    }, typeof delayMs === 'number' ? delayMs : HUD_IDLE_MS);
+  }
+
+  function revealHud(tempHoldMs) {
+    dom.body.classList.remove('hud-hidden');
+    scheduleHudHide(tempHoldMs);
+  }
+
+  function setPinClock(enabled) {
+    state.pinClock = Boolean(enabled);
+    dom.body.classList.toggle('pin-clock', state.pinClock);
+    dom.pinClockBtn.setAttribute('aria-pressed', state.pinClock ? 'true' : 'false');
+    writeStorage(STORAGE_PIN_CLOCK_KEY, state.pinClock ? 'true' : 'false');
   }
 
   // ---------------------------------------------------------------------------
@@ -650,7 +1251,8 @@
           state.remainingMs = state.presetMinutes * 60 * 1000;
           state.elapsedMs = 0;
           setAwake(false, { silent: true });
-          showToast('Temporizador completado · Bloqueo restaurado', 4600);
+          revealHud();
+          showToast('TEMPORIZADOR COMPLETADO · BLOQUEO RESTAURADO', 4400);
           return true;
         }
       } else {
@@ -672,11 +1274,14 @@
   function getTimerSubtitle() {
     if (!state.isAwake) {
       if (state.presetMinutes !== null) {
-        return `Listo · ${state.presetMinutes >= 60 ? state.presetMinutes / 60 + 'h' : state.presetMinutes + 'm'} programados`;
+        const tag = state.presetMinutes >= 60 ? `${state.presetMinutes / 60}H` : `${state.presetMinutes}M`;
+        return `> STANDBY · ${tag} PROGRAMADOS`;
       }
-      return 'Pulsa para activar';
+      return '> EN ESPERA · PULSA ESPACIO';
     }
-    return state.presetMinutes !== null ? 'Tiempo restante' : 'Tiempo activo';
+    return state.presetMinutes !== null
+      ? '> TIEMPO RESTANTE · BLOQUEO OFF'
+      : '> PANTALLA ACTIVA · SIN BLOQUEO';
   }
 
   function getCountdownProgress() {
@@ -696,7 +1301,7 @@
       state.elapsedMs = 0;
     }
 
-    const buttons = dom.timerPresets.querySelectorAll('.pill');
+    const buttons = dom.timerPresets.querySelectorAll('.seg-btn');
     buttons.forEach((btn) => {
       const val = btn.dataset.minutes || '';
       const active =
@@ -765,24 +1370,21 @@
   }
 
   function updateEngineBadge() {
-    const hasMainWL = Boolean(state.wakeLocks.main);
-    const hasDocPipWL = Boolean(state.wakeLocks.docPip);
-    const anyWL = hasMainWL || hasDocPipWL;
-
-    let label = 'En espera';
+    const anyWL = Boolean(state.wakeLocks.main || state.wakeLocks.docPip);
+    let label = 'STANDBY';
     let fallback = false;
 
     if (!state.isAwake) {
-      label = state.isVideoPip ? 'PiP en pausa' : 'En espera';
+      label = state.isVideoPip ? 'PIP:PAUSED' : 'STANDBY';
     } else if (anyWL && (state.miniSession || state.isVideoPip)) {
-      label = 'Wake Lock + PiP activo';
+      label = 'WAKELOCK+PIP';
     } else if (anyWL) {
-      label = 'Wake Lock API activo';
+      label = 'WAKELOCK:ON';
     } else if (state.isVideoPlaying) {
-      label = 'Stream de vídeo activo';
+      label = 'VIDEO:STREAM';
       fallback = true;
     } else {
-      label = 'Activando protección…';
+      label = 'BOOTING...';
       fallback = true;
     }
 
@@ -869,8 +1471,8 @@
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: 'AlwaysOn',
-        artist: state.isAwake ? 'Equipo despierto' : 'En pausa',
-        album: THEME_LABELS[state.theme] || 'Aurora',
+        artist: state.isAwake ? 'Equipo despierto' : 'En espera',
+        album: SCENE_FULL_LABELS[state.scene] || 'Lluvia neón',
       });
       navigator.mediaSession.playbackState = state.isAwake ? 'playing' : 'paused';
     } catch (_) {
@@ -903,7 +1505,6 @@
 
       const anySuccess = results[0] || results[1] || results[2];
       if (!anySuccess && !state.isVideoPip) {
-        // If every mechanism failed (e.g. strict autoplay policy + no Wake Lock on startup), stay paused cleanly
         state.isAwake = false;
         bgRenderer.setAwake(false);
         pipRenderer.setAwake(false);
@@ -912,14 +1513,16 @@
         }
         syncUi();
         updateMediaSession();
+        revealHud();
         if (!opts.silent) {
-          showToast('No se pudo activar automáticamente. Pulsa el botón para reintentar.');
+          showToast('NO SE PUDO ACTIVAR · PULSA PARA REINTENTAR');
         }
         return false;
       }
 
+      scheduleHudHide();
       if (!opts.silent) {
-        showToast('Equipo despierto · Bloqueo desactivado', 2400);
+        showToast('ONLINE · BLOQUEO DESACTIVADO', 2200);
       }
       updateEngineBadge();
       return true;
@@ -931,15 +1534,39 @@
       syncVideoPlayback(),
     ]);
 
+    revealHud();
     if (!opts.silent) {
-      showToast('Modo despierto en pausa', 2200);
+      showToast('STANDBY · MODO DESPIERTO EN PAUSA', 2000);
     }
     return true;
   }
 
   // ---------------------------------------------------------------------------
-  // Video PiP HUD rendering (480x270)
+  // Retro-Tech Video PiP HUD rendering (480x270)
   // ---------------------------------------------------------------------------
+  function drawCornerBrackets(ctx, w, h, pad, len, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    // TL
+    ctx.moveTo(pad, pad + len);
+    ctx.lineTo(pad, pad);
+    ctx.lineTo(pad + len, pad);
+    // TR
+    ctx.moveTo(w - pad - len, pad);
+    ctx.lineTo(w - pad, pad);
+    ctx.lineTo(w - pad, pad + len);
+    // BL
+    ctx.moveTo(pad, h - pad - len);
+    ctx.lineTo(pad, h - pad);
+    ctx.lineTo(pad + len, h - pad);
+    // BR
+    ctx.moveTo(w - pad - len, h - pad);
+    ctx.lineTo(w - pad, h - pad);
+    ctx.lineTo(w - pad, h - pad - len);
+    ctx.stroke();
+  }
+
   function drawPipHud(nowPerfMs) {
     pipRenderer.render(nowPerfMs);
     const ctx = pipRenderer.ctx;
@@ -947,150 +1574,132 @@
     const h = pipRenderer.height;
 
     ctx.save();
-    // High-contrast scrim vignette so text stays crisp at small PiP sizes
+    // Subtle dark scrim for crisp monospaced contrast
     const scrim = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.08, w * 0.5, h * 0.5, w * 0.72);
-    scrim.addColorStop(0, 'rgba(3, 6, 15, 0.34)');
-    scrim.addColorStop(1, 'rgba(3, 6, 15, 0.72)');
+    scrim.addColorStop(0, 'rgba(3, 6, 14, 0.36)');
+    scrim.addColorStop(1, 'rgba(3, 6, 14, 0.74)');
     ctx.fillStyle = scrim;
     ctx.fillRect(0, 0, w, h);
 
-    // Top row: status badge + wall clock
-    const dotColor = state.isAwake ? '#34d399' : '#f59e0b';
-    const statusLabel = state.isAwake ? 'ACTIVO' : 'EN PAUSA';
-    const pulse = state.isAwake ? 0.65 + 0.35 * Math.sin(nowPerfMs * 0.004) : 1;
+    // Subtle scanlines on PiP feed
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+    for (let y = 0; y < h; y += 3) {
+      ctx.fillRect(0, y, w, 1);
+    }
 
-    ctx.fillStyle = `rgba(10, 15, 28, 0.56)`;
-    roundRectPath(ctx, 22, 18, 134, 32, 16);
-    ctx.fill();
-    ctx.strokeStyle = state.isAwake ? 'rgba(52, 211, 153, 0.48)' : 'rgba(245, 158, 11, 0.46)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    // Viewfinder brackets
+    drawCornerBrackets(
+      ctx,
+      w,
+      h,
+      12,
+      13,
+      state.isAwake ? 'rgba(0, 240, 255, 0.55)' : 'rgba(255, 174, 66, 0.55)'
+    );
 
-    ctx.globalAlpha = pulse;
-    ctx.fillStyle = dotColor;
-    ctx.beginPath();
-    ctx.arc(41, 34, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    const monoFont = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
-    ctx.font = '700 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-    ctx.fillStyle = state.isAwake ? '#ecfdf5' : '#fef3c7';
+    // Top row: [● ONLINE] / [○ STANDBY] + HH:MM
+    const statusText = state.isAwake ? '[● ONLINE]' : '[○ STANDBY]';
+    const statusColor = state.isAwake ? '#39ffb6' : '#ffae42';
+    ctx.font = `700 14px ${monoFont}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(statusLabel, 55, 34.5);
+    ctx.fillStyle = statusColor;
+    ctx.fillText(statusText, 30, 32);
 
-    ctx.font = '600 18px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+    ctx.font = `600 16px ${monoFont}`;
     ctx.textAlign = 'right';
-    ctx.fillText(formatClock(new Date()), w - 24, 34.5);
+    ctx.fillStyle = 'rgba(230, 244, 255, 0.88)';
+    ctx.fillText(formatClock(new Date(), false), w - 30, 32);
 
-    // Center timer + subtitle
-    const timerStr = formatDuration(getDisplayedTimerMs());
-    ctx.font = '700 66px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-    ctx.fillStyle = state.isAwake ? '#f8fafc' : 'rgba(226, 232, 240, 0.78)';
+    // Center timer readout
+    ctx.font = `700 60px ${monoFont}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(timerStr, w * 0.5, h * 0.51);
+    ctx.fillStyle = state.isAwake ? '#f0fbff' : 'rgba(255, 224, 180, 0.84)';
+    ctx.fillText(formatDuration(getDisplayedTimerMs()), w * 0.5, h * 0.5);
 
-    const subtitle = !state.isAwake
-      ? 'En pausa'
+    const sub = !state.isAwake
+      ? '> STANDBY'
       : state.presetMinutes !== null
-        ? 'Tiempo restante'
-        : 'Equipo despierto';
-    ctx.font = '500 18px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-    ctx.fillStyle = state.isAwake ? 'rgba(209, 250, 229, 0.86)' : 'rgba(203, 213, 225, 0.74)';
-    ctx.fillText(subtitle, w * 0.5, h * 0.72);
+        ? '> TIEMPO RESTANTE'
+        : `> ${SCENE_LABELS[state.scene].toUpperCase()} · ACTIVO`;
+    ctx.font = `600 14px ${monoFont}`;
+    ctx.fillStyle = state.isAwake ? 'rgba(0, 240, 255, 0.88)' : 'rgba(255, 174, 66, 0.88)';
+    ctx.fillText(sub, w * 0.5, h * 0.72);
 
-    // Bottom edge: slim progress or breathing shimmer bar
-    const barY = h - 7;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-    ctx.fillRect(0, barY, w, 7);
+    // Bottom neon laser progress bar
+    const barY = h - 5;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.fillRect(0, barY, w, 5);
 
     const progress = getCountdownProgress();
     if (progress !== null) {
       const grad = ctx.createLinearGradient(0, 0, w, 0);
-      grad.addColorStop(0, '#34d399');
-      grad.addColorStop(1, '#22d3ee');
-      ctx.fillStyle = state.isAwake ? grad : '#94a3b8';
-      ctx.fillRect(0, barY, w * progress, 7);
+      grad.addColorStop(0, '#00f0ff');
+      grad.addColorStop(1, '#39ffb6');
+      ctx.fillStyle = state.isAwake ? grad : '#ffae42';
+      ctx.fillRect(0, barY, w * progress, 5);
     } else if (state.isAwake) {
-      const shimmerW = w * 0.34;
-      const offset = ((nowPerfMs * 0.09) % (w + shimmerW)) - shimmerW;
-      const grad = ctx.createLinearGradient(offset, 0, offset + shimmerW, 0);
-      grad.addColorStop(0, 'rgba(52, 211, 153, 0)');
-      grad.addColorStop(0.5, 'rgba(52, 211, 153, 0.92)');
-      grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+      const sweepW = w * 0.32;
+      const offset = ((nowPerfMs * 0.11) % (w + sweepW)) - sweepW;
+      const grad = ctx.createLinearGradient(offset, 0, offset + sweepW, 0);
+      grad.addColorStop(0, 'rgba(0, 240, 255, 0)');
+      grad.addColorStop(0.5, 'rgba(0, 240, 255, 0.96)');
+      grad.addColorStop(1, 'rgba(57, 255, 182, 0)');
       ctx.fillStyle = grad;
-      ctx.fillRect(0, barY, w, 7);
+      ctx.fillRect(0, barY, w, 5);
     }
 
     ctx.restore();
   }
 
-  function roundRectPath(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
-  }
-
   // ---------------------------------------------------------------------------
-  // Theme switching
+  // Scene switching
   // ---------------------------------------------------------------------------
-  function setTheme(theme) {
-    if (!THEMES.includes(theme)) return;
-    state.theme = theme;
-    saveTheme(theme);
-    bgRenderer.setTheme(theme);
-    pipRenderer.setTheme(theme);
+  function setScene(scene, silent) {
+    if (!SCENES.includes(scene)) return;
+    state.scene = scene;
+    writeStorage(STORAGE_SCENE_KEY, scene);
+    bgRenderer.setScene(scene);
+    pipRenderer.setScene(scene);
     if (state.miniSession && state.miniSession.renderer) {
-      state.miniSession.renderer.setTheme(theme);
+      state.miniSession.renderer.setScene(scene);
     }
 
-    const buttons = dom.themeSelector.querySelectorAll('.pill');
+    const buttons = dom.sceneSelector.querySelectorAll('.seg-btn');
     buttons.forEach((btn) => {
-      const active = btn.dataset.theme === theme;
+      const active = btn.dataset.scene === scene;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
 
     updateMediaSession();
     syncMiniUi();
+    if (!silent) {
+      showToast(`ESCENA: ${SCENE_FULL_LABELS[scene].toUpperCase()}`, 1700);
+    }
   }
 
-  function cycleTheme() {
-    const idx = THEMES.indexOf(state.theme);
-    const next = THEMES[(idx + 1) % THEMES.length];
-    setTheme(next);
-    showToast(`Fondo: ${THEME_LABELS[next]}`, 1800);
+  function cycleScene() {
+    const idx = SCENES.indexOf(state.scene);
+    const next = SCENES[(idx + 1) % SCENES.length];
+    setScene(next, false);
   }
 
   // ---------------------------------------------------------------------------
-  // Zen Mode & Fullscreen
+  // Fullscreen
   // ---------------------------------------------------------------------------
-  function setZenMode(enabled) {
-    state.isZen = Boolean(enabled);
-    dom.body.classList.toggle('zen-mode', state.isZen);
-    dom.zenBtn.setAttribute('aria-pressed', state.isZen ? 'true' : 'false');
-    dom.zenPill.hidden = !state.isZen;
-  }
-
   function toggleFullscreen() {
     if (!document.fullscreenElement) {
       const el = document.documentElement;
       if (typeof el.requestFullscreen === 'function') {
         el.requestFullscreen().catch(() => {
-          showToast('El navegador no permitió pantalla completa');
+          showToast('PANTALLA COMPLETA NO PERMITIDA');
         });
       } else {
-        showToast('Pantalla completa no disponible en este navegador');
+        showToast('PANTALLA COMPLETA NO DISPONIBLE');
       }
     } else if (typeof document.exitFullscreen === 'function') {
       document.exitFullscreen().catch(() => {});
@@ -1098,7 +1707,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Shared interactive mini widget (Document PiP + Mini Popup fallback)
+  // Shared retro-tech mini widget (Document PiP + Mini Popup fallback)
   // ---------------------------------------------------------------------------
   function buildMiniWidgetCss() {
     return `
@@ -1110,10 +1719,10 @@
         width: 100%;
         height: 100%;
         overflow: hidden;
-        background: #050811;
-        color: #f1f5f9;
-        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        -webkit-font-smoothing: antialiased;
+        background: #04060d;
+        color: #e6f4ff;
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-variant-numeric: tabular-nums;
         user-select: none;
       }
       canvas#miniCanvas {
@@ -1123,11 +1732,31 @@
         height: 100%;
         display: block;
       }
+      .scanlines {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background: repeating-linear-gradient(
+          to bottom,
+          transparent 0px,
+          transparent 2px,
+          rgba(255, 255, 255, 0.025) 3px
+        );
+      }
       .scrim {
         position: fixed;
         inset: 0;
-        background: radial-gradient(circle at 50% 45%, rgba(4, 8, 18, 0.25), rgba(4, 8, 18, 0.72));
+        background: radial-gradient(circle at 50% 45%, rgba(3, 6, 14, 0.25), rgba(3, 6, 14, 0.72));
         pointer-events: none;
+      }
+      .frame {
+        position: fixed;
+        inset: 6px;
+        pointer-events: none;
+        border: 1px solid rgba(0, 240, 255, 0.26);
+      }
+      body[data-awake="false"] .frame {
+        border-color: rgba(255, 174, 66, 0.34);
       }
       .hud {
         position: relative;
@@ -1143,130 +1772,111 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-      }
-      .badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 3px 9px;
-        border-radius: 999px;
-        border: 1px solid rgba(52, 211, 153, 0.45);
-        background: rgba(6, 78, 59, 0.34);
         font-size: 11px;
         font-weight: 700;
         letter-spacing: 0.08em;
-        color: #d1fae5;
       }
-      body[data-awake="false"] .badge {
-        border-color: rgba(245, 158, 11, 0.45);
-        background: rgba(120, 53, 15, 0.34);
-        color: #fde68a;
+      .status {
+        color: #39ffb6;
       }
-      .dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: #34d399;
-        box-shadow: 0 0 8px #34d399;
-      }
-      body[data-awake="false"] .dot {
-        background: #f59e0b;
-        box-shadow: 0 0 8px #f59e0b;
+      body[data-awake="false"] .status {
+        color: #ffae42;
       }
       .clock {
-        font-size: 13px;
-        font-weight: 600;
-        color: rgba(226, 232, 240, 0.85);
-        font-variant-numeric: tabular-nums;
+        color: rgba(230, 244, 255, 0.85);
       }
       .center {
         text-align: center;
-        margin: 2px 0;
       }
       .timer {
-        font-size: 38px;
+        font-size: 36px;
         font-weight: 700;
-        letter-spacing: -0.03em;
+        letter-spacing: 0.04em;
         line-height: 1.05;
-        font-variant-numeric: tabular-nums;
-        color: #f8fafc;
-        text-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        color: #f0fbff;
+        text-shadow: 0 0 18px rgba(0, 240, 255, 0.3), 0 2px 12px rgba(0, 0, 0, 0.85);
       }
       body[data-awake="false"] .timer {
-        color: rgba(226, 232, 240, 0.72);
+        color: rgba(255, 224, 180, 0.8);
       }
       .sub {
-        margin-top: 3px;
-        font-size: 12px;
-        color: rgba(203, 213, 225, 0.82);
+        margin-top: 4px;
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        color: rgba(0, 240, 255, 0.85);
+      }
+      body[data-awake="false"] .sub {
+        color: rgba(255, 174, 66, 0.85);
       }
       .actions {
         display: flex;
         align-items: center;
-        gap: 7px;
+        gap: 6px;
+        opacity: 0.25;
+        transition: opacity 0.24s ease;
+      }
+      body:hover .actions,
+      body:focus-within .actions {
+        opacity: 1;
       }
       button {
         appearance: none;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        border-radius: 10px;
-        background: rgba(15, 23, 42, 0.66);
-        color: #f1f5f9;
+        border: 1px solid rgba(0, 240, 255, 0.32);
+        border-radius: 3px;
+        background: rgba(5, 9, 18, 0.82);
+        color: #e6f4ff;
         font-family: inherit;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 600;
-        height: 32px;
-        padding: 0 11px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        height: 28px;
+        padding: 0 9px;
         cursor: pointer;
-        backdrop-filter: blur(12px);
-        transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+        transition: background 0.16s ease, border-color 0.16s ease;
       }
       button:hover {
-        background: rgba(30, 41, 59, 0.86);
-        border-color: rgba(255, 255, 255, 0.28);
-      }
-      button:active {
-        transform: scale(0.96);
+        background: rgba(0, 240, 255, 0.18);
+        border-color: #00f0ff;
       }
       button:focus-visible {
-        outline: 2px solid #22d3ee;
+        outline: 2px solid #00f0ff;
         outline-offset: 2px;
       }
       .btn-toggle {
         flex: 1;
-        border-color: rgba(52, 211, 153, 0.45);
-        background: rgba(6, 78, 59, 0.34);
-        color: #ecfdf5;
+        border-color: rgba(57, 255, 182, 0.5);
+        color: #d9fff0;
       }
       body[data-awake="false"] .btn-toggle {
-        border-color: rgba(34, 211, 238, 0.42);
-        background: rgba(14, 116, 144, 0.32);
-        color: #e0f2fe;
+        border-color: rgba(255, 174, 66, 0.55);
+        color: #ffe3b8;
       }
       .bar {
         position: fixed;
         left: 0;
         right: 0;
         bottom: 0;
-        height: 4px;
+        height: 3px;
         background: rgba(255, 255, 255, 0.1);
         overflow: hidden;
       }
       .bar-fill {
         height: 100%;
         width: 100%;
-        background: linear-gradient(90deg, #34d399, #22d3ee);
+        background: linear-gradient(90deg, #00f0ff, #39ffb6);
         transform-origin: left center;
         transition: transform 0.25s linear;
       }
       body[data-awake="false"] .bar-fill {
-        background: #64748b;
+        background: #ffae42;
       }
     `;
   }
 
   function mountMiniWidget(targetWin, kind) {
     const doc = targetWin.document;
-    doc.title = 'AlwaysOn · PiP';
+    doc.title = 'AlwaysOn // PiP';
     doc.head.textContent = '';
     doc.body.textContent = '';
     doc.body.setAttribute('data-awake', state.isAwake ? 'true' : 'false');
@@ -1279,26 +1889,28 @@
     canvas.id = 'miniCanvas';
     doc.body.appendChild(canvas);
 
+    const scanlines = doc.createElement('div');
+    scanlines.className = 'scanlines';
+    doc.body.appendChild(scanlines);
+
     const scrim = doc.createElement('div');
     scrim.className = 'scrim';
     doc.body.appendChild(scrim);
+
+    const frame = doc.createElement('div');
+    frame.className = 'frame';
+    doc.body.appendChild(frame);
 
     const hud = doc.createElement('div');
     hud.className = 'hud';
 
     const top = doc.createElement('div');
     top.className = 'top';
-    const badge = doc.createElement('span');
-    badge.className = 'badge';
-    const dot = doc.createElement('span');
-    dot.className = 'dot';
     const statusText = doc.createElement('span');
-    badge.appendChild(dot);
-    badge.appendChild(statusText);
-
+    statusText.className = 'status';
     const clockEl = doc.createElement('time');
     clockEl.className = 'clock';
-    top.appendChild(badge);
+    top.appendChild(statusText);
     top.appendChild(clockEl);
 
     const center = doc.createElement('div');
@@ -1317,17 +1929,17 @@
     toggleBtn.type = 'button';
     toggleBtn.className = 'btn-toggle';
 
-    const themeBtn = doc.createElement('button');
-    themeBtn.type = 'button';
-    themeBtn.title = 'Cambiar animación de fondo';
+    const sceneBtn = doc.createElement('button');
+    sceneBtn.type = 'button';
+    sceneBtn.title = 'Cambiar escena de fondo';
 
     const returnBtn = doc.createElement('button');
     returnBtn.type = 'button';
-    returnBtn.textContent = 'Volver';
+    returnBtn.textContent = 'VOLVER';
     returnBtn.title = 'Cerrar y volver a la ventana principal';
 
     actions.appendChild(toggleBtn);
-    actions.appendChild(themeBtn);
+    actions.appendChild(sceneBtn);
     actions.appendChild(returnBtn);
 
     hud.appendChild(top);
@@ -1342,10 +1954,10 @@
     bar.appendChild(barFill);
     doc.body.appendChild(bar);
 
-    const renderer = new AmbientRenderer({
+    const renderer = new SceneRenderer({
       canvas,
       compact: true,
-      theme: state.theme,
+      scene: state.scene,
       isAwake: state.isAwake,
     });
 
@@ -1357,8 +1969,8 @@
     const onToggle = () => {
       setAwake(!state.isAwake);
     };
-    const onTheme = () => {
-      cycleTheme();
+    const onScene = () => {
+      cycleScene();
     };
     const onReturn = () => {
       try {
@@ -1373,7 +1985,7 @@
     };
 
     toggleBtn.addEventListener('click', onToggle);
-    themeBtn.addEventListener('click', onTheme);
+    sceneBtn.addEventListener('click', onScene);
     returnBtn.addEventListener('click', onReturn);
     targetWin.addEventListener('resize', handleResize);
     targetWin.addEventListener('pagehide', onUnload);
@@ -1383,10 +1995,10 @@
       kind,
       renderer,
       rafId: 0,
-      ui: { statusText, clockEl, timerEl, subEl, toggleBtn, themeBtn, barFill },
+      ui: { statusText, clockEl, timerEl, subEl, toggleBtn, sceneBtn, barFill },
       removeListeners() {
         toggleBtn.removeEventListener('click', onToggle);
-        themeBtn.removeEventListener('click', onTheme);
+        sceneBtn.removeEventListener('click', onScene);
         returnBtn.removeEventListener('click', onReturn);
         targetWin.removeEventListener('resize', handleResize);
         targetWin.removeEventListener('pagehide', onUnload);
@@ -1409,16 +2021,16 @@
     if (!s || !s.ui) return;
     try {
       s.win.document.body.setAttribute('data-awake', state.isAwake ? 'true' : 'false');
-      s.ui.statusText.textContent = state.isAwake ? 'ACTIVO' : 'EN PAUSA';
-      s.ui.clockEl.textContent = formatClock(new Date());
+      s.ui.statusText.textContent = state.isAwake ? '[● ONLINE]' : '[○ STANDBY]';
+      s.ui.clockEl.textContent = formatClock(new Date(), false);
       s.ui.timerEl.textContent = formatDuration(getDisplayedTimerMs());
       s.ui.subEl.textContent = state.isAwake
         ? state.presetMinutes !== null
-          ? 'Tiempo restante'
-          : 'Equipo despierto'
-        : 'En pausa';
-      s.ui.toggleBtn.textContent = state.isAwake ? 'Pausar' : 'Activar';
-      s.ui.themeBtn.textContent = THEME_LABELS[state.theme] || 'Tema';
+          ? '> TIEMPO RESTANTE'
+          : `> ${SCENE_LABELS[state.scene].toUpperCase()} · ACTIVO`
+        : '> STANDBY';
+      s.ui.toggleBtn.textContent = state.isAwake ? 'PAUSAR' : 'ACTIVAR';
+      s.ui.sceneBtn.textContent = SCENE_LABELS[state.scene] || 'ESCENA';
       const progress = getCountdownProgress();
       s.ui.barFill.style.transform = `scaleX(${progress !== null ? progress : 1})`;
     } catch (_) {
@@ -1436,7 +2048,7 @@
       }
       s.removeListeners();
     } catch (_) {
-      // Ignore cross-lifecycle errors on closing window
+      // Ignore cross-lifecycle errors
     }
     releaseWakeLock('docPip');
     syncUi();
@@ -1477,9 +2089,9 @@
       await acquireWakeLock(pipWindow.navigator, 'docPip');
       updateEngineBadge();
       syncUi();
-      showToast('Ventana PiP interactiva abierta', 2200);
+      showToast('PIP INTERACTIVO ABIERTO', 2000);
     } catch (_) {
-      showToast('No se pudo abrir Document PiP');
+      showToast('NO SE PUDO ABRIR DOCUMENT PIP');
     } finally {
       state.isTogglingPip = false;
     }
@@ -1496,7 +2108,7 @@
         closeMiniSession();
       }
       if (!initPipVideoStream()) {
-        showToast('Tu navegador no permite generar stream para PiP');
+        showToast('NAVEGADOR SIN SOPORTE STREAM PIP');
         return;
       }
       drawPipHud(performance.now());
@@ -1507,10 +2119,10 @@
       } else if (hasWebkitVideoPip) {
         dom.pipVideo.webkitSetPresentationMode('picture-in-picture');
       } else {
-        showToast('PiP de vídeo no disponible en este navegador');
+        showToast('PIP DE VÍDEO NO DISPONIBLE');
       }
     } catch (_) {
-      showToast('No se pudo iniciar PiP de vídeo');
+      showToast('NO SE PUDO INICIAR PIP DE VÍDEO');
     } finally {
       state.isTogglingPip = false;
     }
@@ -1544,14 +2156,14 @@
         'popup=yes,width=320,height=200,resizable=yes'
       );
       if (!popup || popup.closed) {
-        showToast('Ventana emergente bloqueada. Permite ventanas emergentes para usar el modo pequeño.', 4400);
+        showToast('VENTANA EMERGENTE BLOQUEADA POR EL NAVEGADOR', 4200);
         return;
       }
       mountMiniWidget(popup, 'popup');
       syncUi();
-      showToast('Mini ventana abierta', 2200);
+      showToast('MINI VENTANA ABIERTA', 2000);
     } catch (_) {
-      showToast('No se pudo abrir la mini ventana');
+      showToast('NO SE PUDO ABRIR LA MINI VENTANA');
     } finally {
       state.isTogglingPip = false;
     }
@@ -1597,22 +2209,23 @@
   function syncUi() {
     const awake = state.isAwake;
     dom.body.setAttribute('data-awake', awake ? 'true' : 'false');
+    dom.statusText.textContent = awake ? 'ALWAYSON // ONLINE' : 'ALWAYSON // STANDBY';
+
     dom.powerBtn.setAttribute('aria-pressed', awake ? 'true' : 'false');
     dom.powerBtn.setAttribute(
       'aria-label',
       awake ? 'Pausar modo despierto' : 'Activar modo despierto'
     );
-    dom.powerLabel.textContent = awake ? 'ACTIVO' : 'PAUSADO';
-    dom.statusTitle.textContent = awake ? 'Equipo despierto' : 'Modo despierto en pausa';
+    dom.powerIcon.textContent = awake ? '❚❚' : '▶';
+    dom.powerLabel.textContent = awake ? 'ACTIVO' : 'ACTIVAR';
 
     const formatted = formatDuration(getDisplayedTimerMs());
     dom.timerDisplay.textContent = formatted;
-    dom.zenTimer.textContent = formatted;
     dom.timerSub.textContent = getTimerSubtitle();
 
-    const clockText = formatClock(new Date());
-    dom.clockDisplay.textContent = clockText;
-    dom.clockDisplay.setAttribute('datetime', new Date().toISOString());
+    const now = new Date();
+    dom.clockDisplay.textContent = formatClock(now, true);
+    dom.clockDisplay.setAttribute('datetime', now.toISOString());
 
     const isPrimaryOpen = hasDocPip
       ? Boolean(state.miniSession && state.miniSession.kind === 'docPip')
@@ -1621,12 +2234,12 @@
         : Boolean(state.miniSession && state.miniSession.kind === 'popup');
 
     dom.pipPrimaryBtn.classList.toggle('is-open', isPrimaryOpen);
-    dom.pipPrimaryLabel.textContent = isPrimaryOpen ? 'Cerrar PiP' : 'Modo pequeño (PiP)';
+    dom.pipPrimaryLabel.textContent = isPrimaryOpen ? 'Cerrar PiP' : 'PiP';
 
     if (hasDocPip && hasVideoPip) {
       dom.pipVideoBtn.hidden = false;
       dom.pipVideoBtn.classList.toggle('is-open', state.isVideoPip);
-      dom.pipVideoLabel.textContent = state.isVideoPip ? 'Cerrar PiP vídeo' : 'PiP vídeo';
+      dom.pipVideoLabel.textContent = state.isVideoPip ? 'Cerrar vídeo' : 'PiP vídeo';
     } else {
       dom.pipVideoBtn.hidden = true;
     }
@@ -1723,15 +2336,55 @@
     handleResize();
     window.addEventListener('resize', handleResize);
 
-    window.addEventListener(
-      'pointermove',
-      (e) => {
-        if (window.innerWidth > 0 && window.innerHeight > 0) {
-          bgRenderer.setPointer(e.clientX / window.innerWidth, e.clientY / window.innerHeight);
-        }
-      },
-      { passive: true }
-    );
+    // Reveal HUD on activity (video-player / screensaver behavior)
+    window.addEventListener('pointermove', () => revealHud(), { passive: true });
+    window.addEventListener('pointerdown', (e) => {
+      revealHud();
+      const target = e.target;
+      const clickedControls =
+        (dom.hudTopbar && dom.hudTopbar.contains(target)) ||
+        (dom.hudDock && dom.hudDock.contains(target));
+      if (!clickedControls && state.scene === 'ripples') {
+        bgRenderer.addRipple(e.clientX, e.clientY);
+      }
+    }, { passive: true });
+    window.addEventListener('touchstart', () => revealHud(), { passive: true });
+
+    // Double-click empty background canvas toggles fullscreen like a video player
+    window.addEventListener('dblclick', (e) => {
+      const target = e.target;
+      const clickedControls =
+        (dom.hudTopbar && dom.hudTopbar.contains(target)) ||
+        (dom.hudDock && dom.hudDock.contains(target));
+      if (!clickedControls) {
+        toggleFullscreen();
+      }
+    });
+
+    // Keep HUD open while hovering topbar or dock
+    [dom.hudTopbar, dom.hudDock].forEach((el) => {
+      if (!el) return;
+      el.addEventListener('pointerenter', () => {
+        state.hudHovered = true;
+        window.clearTimeout(state.hudHideTimer);
+        dom.body.classList.remove('hud-hidden');
+      });
+      el.addEventListener('pointerleave', () => {
+        state.hudHovered = false;
+        scheduleHudHide();
+      });
+    });
+
+    // Keyboard focus keeps HUD visible; mouse clicks don't pin it open
+    document.addEventListener('focusin', () => {
+      if (isKeyboardFocusInHud()) {
+        window.clearTimeout(state.hudHideTimer);
+        dom.body.classList.remove('hud-hidden');
+      }
+    });
+    document.addEventListener('focusout', () => {
+      window.setTimeout(() => scheduleHudHide(), 0);
+    });
 
     dom.powerBtn.addEventListener('click', () => {
       setAwake(!state.isAwake);
@@ -1739,9 +2392,10 @@
 
     dom.pipPrimaryBtn.addEventListener('click', togglePrimaryPip);
     dom.pipVideoBtn.addEventListener('click', toggleVideoPip);
-
-    dom.zenBtn.addEventListener('click', () => setZenMode(!state.isZen));
-    dom.zenPill.addEventListener('click', () => setZenMode(false));
+    dom.pinClockBtn.addEventListener('click', () => {
+      setPinClock(!state.pinClock);
+      showToast(state.pinClock ? 'RELOJ FIJADO EN PANTALLA' : 'RELOJ AUTO-OCULTABLE', 1700);
+    });
     dom.fullscreenBtn.addEventListener('click', toggleFullscreen);
 
     dom.timerPresets.addEventListener('click', (e) => {
@@ -1750,10 +2404,10 @@
       selectTimerPreset(btn.dataset.minutes);
     });
 
-    dom.themeSelector.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-theme]');
+    dom.sceneSelector.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-scene]');
       if (!btn) return;
-      setTheme(btn.dataset.theme);
+      setScene(btn.dataset.scene, false);
     });
 
     // Video PiP lifecycle & user play/pause clicks inside the PiP overlay
@@ -1761,7 +2415,7 @@
       state.isVideoPip = true;
       updateEngineBadge();
       syncUi();
-      showToast('PiP de vídeo activo', 2200);
+      showToast('PIP DE VÍDEO ACTIVO', 2000);
     });
 
     dom.pipVideo.addEventListener('leavepictureinpicture', () => {
@@ -1823,6 +2477,7 @@
           target.isContentEditable);
       if (isEditable) return;
 
+      revealHud();
       const key = e.key.toLowerCase();
 
       if (e.code === 'Space') {
@@ -1837,21 +2492,35 @@
       if (key === 'p') {
         e.preventDefault();
         togglePrimaryPip();
+      } else if (key === '1') {
+        e.preventDefault();
+        setScene('rain', false);
+      } else if (key === '2') {
+        e.preventDefault();
+        setScene('ripples', false);
+      } else if (key === '3') {
+        e.preventDefault();
+        setScene('window', false);
+      } else if (key === '4') {
+        e.preventDefault();
+        setScene('nightsky', false);
       } else if (key === 't') {
         e.preventDefault();
-        cycleTheme();
-      } else if (key === 'h') {
+        cycleScene();
+      } else if (key === 'c') {
         e.preventDefault();
-        setZenMode(!state.isZen);
+        setPinClock(!state.pinClock);
+        showToast(state.pinClock ? 'RELOJ FIJADO EN PANTALLA' : 'RELOJ AUTO-OCULTABLE', 1700);
       } else if (key === 'f') {
         e.preventDefault();
         toggleFullscreen();
-      } else if (key === 'escape' && state.isZen) {
-        setZenMode(false);
+      } else if (key === 'escape') {
+        revealHud();
       }
     });
 
     window.addEventListener('beforeunload', () => {
+      window.clearTimeout(state.hudHideTimer);
       stopBackgroundTicker();
       closeMiniSession();
       releaseWakeLock('main');
@@ -1867,12 +2536,11 @@
       dom.localHint.hidden = false;
     }
 
-    // Apply persisted theme state to UI buttons
-    setTheme(state.theme);
+    setPinClock(state.pinClock);
+    setScene(state.scene, true);
     bindEvents();
     syncUi();
 
-    // Draw initial PiP canvas frame cleanly
     drawPipHud(performance.now());
     startBackgroundTicker();
     window.requestAnimationFrame(mainLoop);
