@@ -101,9 +101,16 @@
         initialDungeon: params.get('dungeon') || null,
         initialEnding: params.get('ending') === '1',
         initialMapOpen: params.get('map') === '1',
+        botDisabled: params.get('bot') === '0',
       };
     } catch (_) {
-      return { initialRoom: null, initialDungeon: null, initialEnding: false, initialMapOpen: false };
+      return {
+        initialRoom: null,
+        initialDungeon: null,
+        initialEnding: false,
+        initialMapOpen: false,
+        botDisabled: false,
+      };
     }
   }
 
@@ -1215,6 +1222,8 @@
     tasSpeedBtn: document.getElementById('tasSpeedBtn'),
     tasAudioBtn: document.getElementById('tasAudioBtn'),
     tasLocalBtn: document.getElementById('tasLocalBtn'),
+    gbcBotBtn: document.getElementById('gbcBotBtn'),
+    gbcSpeedBtn: document.getElementById('gbcSpeedBtn'),
     gbcLoadBtn: document.getElementById('gbcLoadBtn'),
     gbcAudioBtn: document.getElementById('gbcAudioBtn'),
     gbcSaveBtn: document.getElementById('gbcSaveBtn'),
@@ -1312,6 +1321,15 @@
   };
 
   const islandInit = loadIslandParams();
+  if (gbcController) {
+    gbcController.botEnabled = !islandInit.botDisabled;
+    gbcController.onBotStateChange = (st) => {
+      if (st && st.manualTakeover) {
+        showToast('CONTROL MANUAL · PULSA BOT PARA REANUDAR', 2600);
+      }
+      syncUi();
+    };
+  }
   const bgRenderer = new SceneRenderer({
     canvas: dom.bgCanvas,
     compact: false,
@@ -2625,6 +2643,16 @@
     }
     if (dom.tasLocalBtn) dom.tasLocalBtn.hidden = !isTas;
 
+    if (dom.gbcBotBtn) {
+      dom.gbcBotBtn.hidden = !isGbc;
+      const on = gbcController ? gbcController.botEnabled : false;
+      dom.gbcBotBtn.textContent = on ? 'BOT: ON' : 'BOT: OFF';
+      dom.gbcBotBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    if (dom.gbcSpeedBtn) {
+      dom.gbcSpeedBtn.hidden = !isGbc;
+      dom.gbcSpeedBtn.textContent = `${gbcController ? gbcController.speedMult : 1}×`;
+    }
     if (dom.gbcLoadBtn) dom.gbcLoadBtn.hidden = !isGbc;
     if (dom.gbcAudioBtn) {
       dom.gbcAudioBtn.hidden = !isGbc;
@@ -2937,6 +2965,22 @@
     }
 
     // GBC emulator controls
+    if (dom.gbcBotBtn) {
+      dom.gbcBotBtn.addEventListener('click', () => {
+        if (!gbcController) return;
+        const on = gbcController.toggleBot();
+        showToast(on ? 'BOT AUTÓNOMO ACTIVADO' : 'BOT EN PAUSA · CONTROL MANUAL', 1900);
+        syncUi();
+      });
+    }
+    if (dom.gbcSpeedBtn) {
+      dom.gbcSpeedBtn.addEventListener('click', () => {
+        if (!gbcController) return;
+        const spd = gbcController.cycleSpeed();
+        showToast(`VELOCIDAD GBC: ${spd}×`, 1400);
+        syncUi();
+      });
+    }
     if (dom.gbcLoadBtn) {
       dom.gbcLoadBtn.addEventListener('click', () => dom.romFileInput && dom.romFileInput.click());
     }

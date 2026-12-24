@@ -15,6 +15,7 @@
     <script src="vendor/gambatte_wasm_b64.js" defer></script>
     <script src="vendor/gambatte_libretro.classic.js" defer></script>
     <script src="gbc-emulator.js" defer></script>
+    <script src="gbc-bot.js" defer></script>
     <script src="island-data.js" defer></script>
     <script src="island-sprites.js" defer></script>
     <script src="island.js" defer></script>
@@ -133,6 +134,27 @@
           </button>
 
           <!-- GBC emulator contextual controls -->
+          <button
+            id="gbcBotBtn"
+            class="hud-btn hud-btn-sm"
+            type="button"
+            aria-pressed="true"
+            title="Activar o pausar el bot autónomo en GBC Real"
+            hidden
+          >
+            BOT: ON
+          </button>
+
+          <button
+            id="gbcSpeedBtn"
+            class="hud-btn hud-btn-sm"
+            type="button"
+            title="Velocidad del emulador GBC (1× / 2× / 4×)"
+            hidden
+          >
+            1×
+          </button>
+
           <button
             id="gbcLoadBtn"
             class="hud-btn hud-btn-sm"

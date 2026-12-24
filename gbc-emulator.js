@@ -42,6 +42,7 @@
     GET_LOG_INTERFACE: 27,
     GET_CONTENT_DIRECTORY: 30,
     GET_SAVE_DIRECTORY: 31,
+    SET_MEMORY_MAPS: 36,
     GET_LANGUAGE: 39,
     GET_INPUT_BITMASKS: 51,
     GET_CORE_OPTIONS_VERSION: 52,
@@ -306,6 +307,8 @@
       this.loaded = false;
       this.romDataPtr = 0;
       this.romPathPtr = 0;
+      this.romBytes = null;
+      this.memMaps = { wram0Ptr: 0, wram1Ptr: 0, hramPtr: 0 };
       this.romKey = null;
       this.romName = '';
       this.pixelFormat = RETRO_PIXEL_FORMAT_0RGB1555;
@@ -425,6 +428,20 @@
           }
           mod.setValue(dataPtr, this.logCbPtr, 'i32');
           return 1;
+        case ENV.SET_MEMORY_MAPS: {
+          const descsPtr = mod.getValue(dataPtr, 'i32');
+          const count = mod.getValue(dataPtr + 4, 'i32');
+          for (let i = 0; i < count; i += 1) {
+            const p = descsPtr + i * 40;
+            const ptr = mod.getValue(p + 8, 'i32') >>> 0;
+            const off = mod.getValue(p + 12, 'i32') >>> 0;
+            const start = mod.getValue(p + 16, 'i32') >>> 0;
+            if (start === 0xc000) this.memMaps.wram0Ptr = ptr + off;
+            else if (start === 0xd000) this.memMaps.wram1Ptr = ptr + off;
+            else if (start === 0xff80) this.memMaps.hramPtr = ptr + off;
+          }
+          return 1;
+        }
         case ENV.GET_LANGUAGE:
           mod.setValue(dataPtr, 0, 'i32');
           return 1;
@@ -626,6 +643,7 @@
 
       this.romDataPtr = romDataPtr;
       this.romPathPtr = romPathPtr;
+      this.romBytes = bytes.slice();
       this.romName = filename || 'game.gbc';
       this.romKey = computeRomKey(bytes, this.romName);
       this.loaded = true;
@@ -651,6 +669,21 @@
         this.runFrame();
       }
       return true;
+    }
+
+    readByte(addr) {
+      if (!this.loaded || !this.mod) return 0;
+      const heap = this.mod.HEAPU8;
+      if (addr >= 0xc000 && addr <= 0xcfff && this.memMaps.wram0Ptr) {
+        return heap[this.memMaps.wram0Ptr + (addr - 0xc000)];
+      }
+      if (addr >= 0xd000 && addr <= 0xdfff && this.memMaps.wram1Ptr) {
+        return heap[this.memMaps.wram1Ptr + (addr - 0xd000)];
+      }
+      if (addr >= 0xff80 && addr <= 0xffff && this.memMaps.hramPtr) {
+        return heap[this.memMaps.hramPtr + (addr - 0xff80)];
+      }
+      return 0;
     }
 
     runFrame() {
@@ -760,6 +793,10 @@
       this.bootPromise = null;
       this.accumulator = 0;
       this.fastForward = false;
+      this.speedMult = 1;
+      this.bot = null;
+      this.botEnabled = true;
+      this.onBotStateChange = null;
       this.lastSramSaveMs = 0;
       this.memoryStates = new Map();
 
@@ -778,6 +815,59 @@
       return this.bootPromise;
     }
 
+    _attachBot() {
+      if (
+        this.runner.romBytes &&
+        global.AlwaysOnBot &&
+        typeof global.AlwaysOnBot.createBot === 'function'
+      ) {
+        this.bot = global.AlwaysOnBot.createBot(this.runner.romBytes);
+      } else {
+        this.bot = null;
+      }
+      if (typeof this.onBotStateChange === 'function') {
+        this.onBotStateChange(this.getBotStatus());
+      }
+    }
+
+    setBotEnabled(enabled) {
+      const next = Boolean(enabled);
+      if (this.botEnabled === next) return this.botEnabled;
+      this.botEnabled = next;
+      if (!this.botEnabled) {
+        this.runner.clearButtons();
+      }
+      if (typeof this.onBotStateChange === 'function') {
+        this.onBotStateChange(this.getBotStatus());
+      }
+      return this.botEnabled;
+    }
+
+    toggleBot() {
+      return this.setBotEnabled(!this.botEnabled);
+    }
+
+    cycleSpeed() {
+      const speeds = [1, 2, 4];
+      const idx = speeds.indexOf(this.speedMult);
+      this.speedMult = speeds[(idx + 1) % speeds.length];
+      this.fastForward = this.speedMult > 1;
+      return this.speedMult;
+    }
+
+    getBotStatus() {
+      if (!this.bot) {
+        return { enabled: this.botEnabled, stageId: '', stageLabel: 'LISTO', milestonesDone: 0 };
+      }
+      const st = this.bot.getStatus();
+      return {
+        enabled: this.botEnabled,
+        stageId: st.stageId,
+        stageLabel: st.stageLabel,
+        milestonesDone: st.milestonesDone,
+      };
+    }
+
     async _autoDiscoverAndBoot() {
       this.status = 'loading';
       this.errorMessage = '';
@@ -790,6 +880,7 @@
           if (buf.byteLength >= 32768) {
             await this.runner.loadRom(new Uint8Array(buf), DEFAULT_ROM_FILENAME);
             this.status = 'running';
+            this._attachBot();
             return true;
           }
         }
@@ -805,6 +896,7 @@
             stored.bytes instanceof Uint8Array ? stored.bytes : new Uint8Array(stored.bytes);
           await this.runner.loadRom(bytes, stored.name || DEFAULT_ROM_FILENAME);
           this.status = 'running';
+          this._attachBot();
           return true;
         }
       } catch (_) {
@@ -823,6 +915,7 @@
         await this.runner.loadRom(data, filename || 'game.gbc');
         this.status = 'running';
         this.accumulator = 0;
+        this._attachBot();
         if (persist !== false) {
           idbPut(STORE_ROMS, DEFAULT_ROM_DB_KEY, {
             name: filename || 'game.gbc',
@@ -853,16 +946,20 @@
     step(dtSec, isPaused) {
       if (this.status !== 'running' || isPaused) return;
       const clamped = Math.min(Math.max(dtSec, 0), 0.1);
-      const speedMult = this.fastForward ? 2 : 1;
-      this.accumulator += clamped * speedMult;
+      const mult = this.speedMult || (this.fastForward ? 2 : 1);
+      const maxSteps = Math.max(MAX_STEPS_PER_TICK, mult * 3);
+      this.accumulator += clamped * mult;
 
       let steps = 0;
-      while (this.accumulator >= FRAME_DT && steps < MAX_STEPS_PER_TICK) {
+      while (this.accumulator >= FRAME_DT && steps < maxSteps) {
+        if (this.botEnabled && this.bot) {
+          this.bot.tick(this.runner);
+        }
         this.runner.runFrame();
         this.accumulator -= FRAME_DT;
         steps += 1;
       }
-      if (steps === MAX_STEPS_PER_TICK && this.accumulator > FRAME_DT * 2) {
+      if (steps === maxSteps && this.accumulator > FRAME_DT * 2) {
         this.accumulator = 0;
       }
 
@@ -876,6 +973,13 @@
     handleKey(key, pressed) {
       const btn = KEY_TO_BUTTON[String(key || '').toLowerCase()];
       if (!btn) return false;
+      if (pressed && this.botEnabled) {
+        this.botEnabled = false;
+        this.runner.clearButtons();
+        if (typeof this.onBotStateChange === 'function') {
+          this.onBotStateChange({ ...this.getBotStatus(), manualTakeover: true });
+        }
+      }
       this.runner.setButton(btn, pressed);
       return true;
     }
@@ -887,6 +991,9 @@
     reset() {
       if (this.status !== 'running') return false;
       this.runner.reset();
+      if (this.bot) {
+        this.bot.reset();
+      }
       return true;
     }
 
@@ -1069,11 +1176,21 @@
         ctx.font = `600 9.5px ${mono}`;
         ctx.textBaseline = 'top';
         ctx.textAlign = 'left';
-        ctx.fillStyle = 'rgba(57, 255, 182, 0.72)';
-        ctx.fillText(this.fastForward ? 'GBC REAL · 2×' : 'GBC REAL', x, y + dh + 10);
+        ctx.fillStyle = this.botEnabled && this.bot ? 'rgba(0, 240, 255, 0.85)' : 'rgba(57, 255, 182, 0.72)';
+        const leftText =
+          this.botEnabled && this.bot
+            ? `BOT · ${this.bot.getStatus().stageLabel}`.slice(0, 28)
+            : this.speedMult > 1
+              ? `GBC REAL · ${this.speedMult}×`
+              : 'GBC REAL';
+        ctx.fillText(leftText, x, y + dh + 10);
         ctx.textAlign = 'right';
         ctx.fillStyle = 'rgba(182, 212, 232, 0.66)';
-        ctx.fillText('WASD/↑↓←→ · Z=A · X=B · ENTER', x + dw, y + dh + 10);
+        const rightText =
+          this.botEnabled && this.bot
+            ? `${this.speedMult}× · TECLA=MANUAL`
+            : 'WASD/↑↓←→ · Z=A · X=B · ENTER';
+        ctx.fillText(rightText, x + dw, y + dh + 10);
       }
 
       ctx.restore();

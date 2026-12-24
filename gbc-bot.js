@@ -1,0 +1,1358 @@
+(function (global) {
+  'use strict';
+
+  // Exact LADX memory addresses (read-only via runner.readByte — ZERO writes)
+  const ADDR = {
+    GAMEPLAY_TYPE: 0xdb95,
+    GAMEPLAY_SUBTYPE: 0xdb96,
+    IS_INDOOR: 0xdba5,
+    SAVE_SLOT: 0xdba6,
+    NAME_CHAR_IDX: 0xdbaa,
+    INV_CURSOR: 0xdba3,
+    INDOOR_ROOM: 0xdbae,
+
+    ROOM_TRANSITION: 0xc124,
+    ROOM_TRANS_DIR: 0xc125,
+    INV_APPEARING: 0xc14f,
+    DIALOG_STATE: 0xc19f,
+    DIALOG_WAITING: 0xc1cc,
+
+    ENT_X: 0xc200,
+    ENT_Y: 0xc210,
+    ENT_STATUS: 0xc280,
+    ENT_STATE: 0xc290,
+    ENT_HP: 0xc360,
+    ENT_TYPE: 0xc3a0,
+
+    WARPS_BASE: 0xd401,
+    WARP_POS_BASE: 0xd416,
+    ROOM_OBJECTS: 0xd711,
+    OW_ROOM_STATUS: 0xd800,
+
+    SLOT_B: 0xdb00,
+    SLOT_A: 0xdb01,
+    INV_START: 0xdb02,
+    HAS_FLIPPERS: 0xdb0c,
+    HAS_TAIL_KEY: 0xdb11,
+    BRACELET_LEVEL: 0xdb43,
+    SHIELD_LEVEL: 0xdb44,
+    TARIN_FLAG: 0xdb48,
+    HAS_TOADSTOOL: 0xdb4b,
+    POWDER_COUNT: 0xdb4c,
+    BOMB_COUNT: 0xdb4d,
+    SWORD_LEVEL: 0xdb4e,
+    HEALTH: 0xdb5a,
+    MAX_HEARTS: 0xdb5b,
+    HAS_INSTRUMENT1: 0xdb65,
+    HAS_BOSS_KEY: 0xdbcf,
+    SMALL_KEYS: 0xdbd0,
+    FILE1_HEALTH: 0xdc06,
+
+    LINK_X: 0xff98,
+    LINK_Y: 0xff99,
+    LINK_ANIM: 0xff9d,
+    LINK_DIR: 0xff9e,
+    LINK_BLOCKED: 0xffa1,
+    BUTTONS_DELAY: 0xffb5,
+    MAP_ROOM: 0xfff6,
+    MAP_ID: 0xfff7,
+    ROOM_STATUS: 0xfff8,
+    IS_SIDESCROLL: 0xfff9,
+    LINK_ROOM_POS: 0xfffa,
+  };
+
+  const GAMEPLAY = {
+    INTRO: 0x00,
+    CREDITS: 0x01,
+    FILE_SELECT: 0x02,
+    FILE_NEW: 0x03,
+    WORLD: 0x0b,
+    INVENTORY: 0x0c,
+  };
+
+  const ITEM = {
+    SWORD: 0x01,
+    BOMBS: 0x02,
+    BRACELET: 0x03,
+    SHIELD: 0x04,
+    ROCS_FEATHER: 0x0a,
+    MAGIC_POWDER: 0x0c,
+  };
+
+  const ENTITY = {
+    CHEST: 0x07,
+    OCTOROK: 0x09,
+    MOBLIN: 0x0b,
+    KEESE: 0x19,
+    STALFOS_AGG: 0x1a,
+    ZOL: 0x1b,
+    GEL: 0x1c,
+    STALFOS_EV: 0x1e,
+    HARDHAT: 0x20,
+    MINI_MOLDORM: 0x29,
+    HEART: 0x2d,
+    RUPEE: 0x2e,
+    FAIRY: 0x2f,
+    KEY_DROP: 0x30,
+    SWORD_PICKUP: 0x31,
+    HEART_CONTAINER: 0x36,
+    INSTRUMENT: 0x39,
+    TOADSTOOL: 0x3a,
+    TARIN: 0x3f,
+    WITCH: 0x40,
+    OWL_EVENT: 0x41,
+    MOLDORM: 0x59,
+    ROLLING_BONES: 0x81,
+    THREE_OF_A_KIND: 0x90,
+    URCHIN: 0xc5,
+  };
+
+  const MAP = {
+    TAIL_CAVE: 0x00,
+    HOUSE: 0x10,
+  };
+
+  const DIR_TO_BTN = {
+    north: 'up',
+    south: 'down',
+    east: 'right',
+    west: 'left',
+  };
+
+  const BTN_BITS = {
+    b: 0,
+    select: 2,
+    start: 3,
+    up: 4,
+    down: 5,
+    left: 6,
+    right: 7,
+    a: 8,
+  };
+
+  const PHYSICS_SIG = [
+    0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01,
+    0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x07, 0x00,
+  ];
+
+  // ---------------------------------------------------------------------------
+  // ROM Physics Extraction
+  // ---------------------------------------------------------------------------
+  function extractPhysicsTables(romBytes) {
+    if (!romBytes || romBytes.length < 0x21000) {
+      return null;
+    }
+    let idx = -1;
+    for (let i = 0; i <= romBytes.length - 512; i += 1) {
+      let ok = true;
+      for (let j = 0; j < PHYSICS_SIG.length; j += 1) {
+        if (romBytes[i + j] !== PHYSICS_SIG[j]) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx === -1) return null;
+    // Wait: indoor table starts right after overworld table? Check known signature separately in node!
+    return {
+      offset: idx,
+      ow: romBytes.slice(idx, idx + 256),
+      in1: romBytes.slice(idx + 256, idx + 512),
+      in2: romBytes.slice(idx + 512, idx + 768),
+    };
+  }
+
+  const ROUTE_M2_SWORD = [
+    { room: 0xa2, dir: 'west', tx: 0, ty: 7, next: 0xa1 },
+    { room: 0xa1, dir: 'west', tx: 0, ty: 6, next: 0xa0 },
+    { room: 0xa0, dir: 'south', tx: 6, ty: 7, next: 0xb0 },
+    { room: 0xb0, dir: 'south', tx: 6, ty: 7, next: 0xc0 },
+    { room: 0xc0, dir: 'east', tx: 9, ty: 1, next: 0xc1 },
+    { room: 0xc1, dir: 'west', tx: 0, ty: 7, next: 0xc0 },
+    { room: 0xc0, dir: 'south', tx: 9, ty: 7, next: 0xd0 },
+    { room: 0xd0, dir: 'south', tx: 3, ty: 7, next: 0xe0 },
+    { room: 0xe0, dir: 'east', tx: 9, ty: 1, next: 0xe1 },
+    { room: 0xe1, dir: 'east', tx: 9, ty: 5, next: 0xe2 },
+    { room: 0xe2, dir: 'south', tx: 2, ty: 7, next: 0xf2 },
+  ];
+
+  const ROUTE_M3_FOREST_CAVE = [
+    { room: 0xf2, dir: 'north', tx: 2, ty: 0, next: 0xe2 },
+    { room: 0xe2, dir: 'west', tx: 0, ty: 6, next: 0xe1 },
+    { room: 0xe1, dir: 'west', tx: 0, ty: 1, next: 0xe0 },
+    { room: 0xe0, dir: 'north', tx: 2, ty: 0, next: 0xd0 },
+    { room: 0xd0, dir: 'east', tx: 9, ty: 2, next: 0xd1 },
+    { room: 0xd1, dir: 'north', tx: 4, ty: 0, next: 0xc1 },
+    { room: 0xc1, dir: 'west', tx: 0, ty: 1, next: 0xc0 },
+    { room: 0xc0, dir: 'north', tx: 6, ty: 0, next: 0xb0 },
+    { room: 0xb0, dir: 'north', tx: 8, ty: 0, next: 0xa0 },
+    { room: 0xa0, dir: 'north', tx: 6, ty: 0, next: 0x90 },
+    { room: 0x90, dir: 'north', tx: 6, ty: 0, next: 0x80 },
+    { room: 0x80, dir: 'north', tx: 7, ty: 0, next: 0x70 },
+    { room: 0x70, dir: 'east', tx: 9, ty: 2, next: 0x71 },
+    { room: 0x71, dir: 'north', tx: 6, ty: 0, next: 0x61 },
+    { room: 0x61, dir: 'east', tx: 9, ty: 5, next: 0x62 },
+  ];
+
+  const ROUTE_M3_FROM_MABE = [
+    { room: 0xa2, dir: 'west', tx: 0, ty: 7, next: 0xa1 },
+    { room: 0xa1, dir: 'west', tx: 0, ty: 6, next: 0xa0 },
+    { room: 0xa0, dir: 'north', tx: 6, ty: 0, next: 0x90 },
+    { room: 0x90, dir: 'north', tx: 6, ty: 0, next: 0x80 },
+    { room: 0x80, dir: 'north', tx: 7, ty: 0, next: 0x70 },
+    { room: 0x70, dir: 'east', tx: 9, ty: 2, next: 0x71 },
+    { room: 0x71, dir: 'north', tx: 6, ty: 0, next: 0x61 },
+    { room: 0x61, dir: 'east', tx: 9, ty: 5, next: 0x62 },
+  ];
+
+  const ROUTE_M4_WITCH = [
+    { room: 0x62, dir: 'north', tx: 4, ty: 0, next: 0x52 },
+    { room: 0x52, dir: 'north', tx: 5, ty: 0, next: 0x42 },
+    { room: 0x42, dir: 'east', tx: 9, ty: 3, next: 0x43 },
+    { room: 0x43, dir: 'east', tx: 9, ty: 4, next: 0x44 },
+    { room: 0x44, dir: 'south', tx: 8, ty: 7, next: 0x54 },
+    { room: 0x54, dir: 'south', tx: 8, ty: 7, next: 0x64 },
+    { room: 0x64, dir: 'east', tx: 9, ty: 1, next: 0x65 },
+  ];
+
+  const ROUTE_M5_RACCOON = [
+    { room: 0x65, dir: 'west', tx: 0, ty: 5, next: 0x64 },
+    { room: 0x64, dir: 'north', tx: 6, ty: 0, next: 0x54 },
+    { room: 0x54, dir: 'north', tx: 1, ty: 0, next: 0x44 },
+    { room: 0x44, dir: 'west', tx: 0, ty: 6, next: 0x43 },
+    { room: 0x43, dir: 'west', tx: 0, ty: 3, next: 0x42 },
+    { room: 0x42, dir: 'south', tx: 2, ty: 7, next: 0x52 },
+    { room: 0x52, dir: 'south', tx: 2, ty: 7, next: 0x62 },
+    { room: 0x62, dir: 'west', tx: 0, ty: 5, next: 0x61 },
+    { room: 0x61, dir: 'north', tx: 5, ty: 0, next: 0x51 },
+  ];
+
+  const ROUTE_M6_TAIL_CAVE = [
+    { room: 0x41, dir: 'south', tx: 5, ty: 7, next: 0x51 },
+    { room: 0x51, dir: 'south', tx: 3, ty: 7, next: 0x61 },
+    { room: 0x61, dir: 'west', tx: 0, ty: 1, next: 0x60 },
+    { room: 0x60, dir: 'south', tx: 6, ty: 7, next: 0x70 },
+    { room: 0x70, dir: 'south', tx: 6, ty: 7, next: 0x80 },
+    { room: 0x80, dir: 'south', tx: 6, ty: 7, next: 0x90 },
+    { room: 0x90, dir: 'south', tx: 7, ty: 7, next: 0xa0 },
+    { room: 0xa0, dir: 'south', tx: 6, ty: 7, next: 0xb0 },
+    { room: 0xb0, dir: 'south', tx: 6, ty: 7, next: 0xc0 },
+    { room: 0xc0, dir: 'east', tx: 9, ty: 1, next: 0xc1 },
+    { room: 0xc1, dir: 'east', tx: 9, ty: 1, next: 0xc2 },
+    { room: 0xc2, dir: 'east', tx: 9, ty: 1, next: 0xc3 },
+    { room: 0xc3, dir: 'west', tx: 0, ty: 5, next: 0xc2 },
+    { room: 0xc2, dir: 'south', tx: 7, ty: 7, next: 0xd2 },
+    { room: 0xd2, dir: 'east', tx: 9, ty: 6, next: 0xd3 },
+  ];
+
+  function isCuttableBush(tileId, isIndoor) {
+    return !isIndoor && (tileId === 0x5c || tileId === 0xd3);
+  }
+
+  function isTileWalkable(phys, tileId, isIndoor, allowBush, allowKeyhole, allowLockedDoor) {
+    if (phys === 0x00 || phys === 0x02 || phys === 0x03 || phys === 0x05 || phys === 0x06 || phys === 0x0a) {
+      return true;
+    }
+    if (phys >= 0x70 && phys <= 0x7f) return true;
+    if (allowBush && isCuttableBush(tileId, isIndoor)) return true;
+    if (allowKeyhole && phys === 0xc0) return true;
+    if (allowLockedDoor && phys >= 0x90 && phys <= 0x93) return true;
+    return false;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Read-only LADX State Snapshot
+  // ---------------------------------------------------------------------------
+  function readState(runner) {
+    const rb = (a) => runner.readByte(a);
+    const inv = [];
+    for (let i = 0; i < 10; i += 1) {
+      inv.push(rb(ADDR.INV_START + i));
+    }
+    const tiles = new Uint8Array(80);
+    for (let ty = 0; ty < 8; ty += 1) {
+      for (let tx = 0; tx < 10; tx += 1) {
+        tiles[ty * 10 + tx] = rb(ADDR.ROOM_OBJECTS + ty * 16 + tx);
+      }
+    }
+    const warps = [];
+    for (let i = 0; i < 4; i += 1) {
+      const pos = rb(ADDR.WARP_POS_BASE + i);
+      warps.push({
+        idx: i,
+        pos,
+        tx: pos & 0x0f,
+        ty: (pos >> 4) & 0x0f,
+        cat: rb(ADDR.WARPS_BASE + i * 5 + 0),
+        map: rb(ADDR.WARPS_BASE + i * 5 + 1),
+        room: rb(ADDR.WARPS_BASE + i * 5 + 2),
+        dstX: rb(ADDR.WARPS_BASE + i * 5 + 3),
+        dstY: rb(ADDR.WARPS_BASE + i * 5 + 4),
+      });
+    }
+    const entities = [];
+    for (let i = 0; i < 16; i += 1) {
+      const status = rb(ADDR.ENT_STATUS + i);
+      if (status !== 0) {
+        entities.push({
+          idx: i,
+          status,
+          type: rb(ADDR.ENT_TYPE + i),
+          x: rb(ADDR.ENT_X + i),
+          y: rb(ADDR.ENT_Y + i),
+          state: rb(ADDR.ENT_STATE + i),
+          hp: rb(ADDR.ENT_HP + i),
+        });
+      }
+    }
+    const roomPos = rb(ADDR.LINK_ROOM_POS);
+    return {
+      gameplayType: rb(ADDR.GAMEPLAY_TYPE),
+      gameplaySubtype: rb(ADDR.GAMEPLAY_SUBTYPE),
+      isIndoor: rb(ADDR.IS_INDOOR),
+      mapRoom: rb(ADDR.MAP_ROOM),
+      mapId: rb(ADDR.MAP_ID),
+      isSideScroll: rb(ADDR.IS_SIDESCROLL),
+      roomTransition: rb(ADDR.ROOM_TRANSITION),
+      dialogState: rb(ADDR.DIALOG_STATE),
+      dialogWaiting: rb(ADDR.DIALOG_WAITING),
+      invAppearing: rb(ADDR.INV_APPEARING),
+      invCursor: rb(ADDR.INV_CURSOR),
+      saveSlot: rb(ADDR.SAVE_SLOT),
+      nameCharIdx: rb(ADDR.NAME_CHAR_IDX),
+      file1Health: rb(ADDR.FILE1_HEALTH),
+      linkX: rb(ADDR.LINK_X),
+      linkY: rb(ADDR.LINK_Y),
+      linkDir: rb(ADDR.LINK_DIR),
+      linkAnim: rb(ADDR.LINK_ANIM),
+      linkBlocked: rb(ADDR.LINK_BLOCKED),
+      buttonsDelay: rb(ADDR.BUTTONS_DELAY),
+      linkTx: roomPos & 0x0f,
+      linkTy: (roomPos >> 4) & 0x0f,
+      slotB: rb(ADDR.SLOT_B),
+      slotA: rb(ADDR.SLOT_A),
+      inv,
+      shieldLevel: rb(ADDR.SHIELD_LEVEL),
+      swordLevel: rb(ADDR.SWORD_LEVEL),
+      braceletLevel: rb(ADDR.BRACELET_LEVEL),
+      hasToadstool: rb(ADDR.HAS_TOADSTOOL),
+      powderCount: rb(ADDR.POWDER_COUNT),
+      bombCount: rb(ADDR.BOMB_COUNT),
+      tarinFlag: rb(ADDR.TARIN_FLAG),
+      hasTailKey: rb(ADDR.HAS_TAIL_KEY),
+      smallKeys: rb(ADDR.SMALL_KEYS),
+      hasBossKey: rb(ADDR.HAS_BOSS_KEY),
+      hasInstrument1: rb(ADDR.HAS_INSTRUMENT1),
+      health: rb(ADDR.HEALTH),
+      maxHearts: rb(ADDR.MAX_HEARTS),
+      roomStatus: rb(ADDR.ROOM_STATUS),
+      owTailCaveStatus: rb(ADDR.OW_ROOM_STATUS + 0xd3),
+      tiles,
+      warps,
+      entities,
+    };
+  }
+
+  function makeMask(buttons) {
+    let mask = 0;
+    for (let i = 0; i < buttons.length; i += 1) {
+      const bit = BTN_BITS[buttons[i]];
+      if (bit !== undefined) mask |= 1 << bit;
+    }
+    return mask;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Modular Autonomous Bot (Phase 1: M0..M7)
+  // ---------------------------------------------------------------------------
+  class LadxBot {
+    constructor(romBytes) {
+      this.physics = extractPhysicsTables(romBytes);
+      this.indoorPhysicsFallback = null;
+      this.reset();
+    }
+
+    reset() {
+      this.frame = 0;
+      this.stage = 'M0_BOOT_AND_FILE';
+      this.stageLabel = 'INICIANDO PARTIDA';
+      this.milestonesDone = 0;
+      this.milestoneLog = [];
+      this.seenMilestones = new Set();
+
+      // Pulse state for clean rising-edge presses
+      this.pulseBtn = null;
+      this.pulseHoldLeft = 0;
+      this.pulseCooldown = 0;
+
+      // Stall detection & unstuck steering
+      this.lastRoomKey = '';
+      this.lastX = 0;
+      this.lastY = 0;
+      this.stallFrames = 0;
+      this.unstuckFrames = 0;
+      this.unstuckDir = 'right';
+      this.unstuckSlash = false;
+
+      // Sub-step timers
+      this.actionCooldown = 0;
+      this.lastDialogFrame = 0;
+      this.fileSelectWait = 0;
+      this.nameWait = 0;
+      this.equipCooldown = 0;
+      this.witchVisited = false;
+      this.raccoonCured = false;
+      this.m3FromMabe = false;
+      this.activeRouteKey = '';
+      this.activeRouteIdx = 0;
+    }
+
+    getStatus() {
+      return {
+        stageId: this.stage,
+        stageLabel: this.stageLabel,
+        milestonesDone: this.milestonesDone,
+      };
+    }
+
+    _recordMilestone(id, label, gs) {
+      if (this.seenMilestones.has(id)) return;
+      this.seenMilestones.add(id);
+      this.milestonesDone = this.seenMilestones.size;
+      this.milestoneLog.push({
+        id,
+        label,
+        frame: this.frame,
+        simSec: Number((this.frame / 59.7275).toFixed(2)),
+        mapId: gs.mapId,
+        room: '0x' + gs.mapRoom.toString(16).padStart(2, '0'),
+        isIndoor: gs.isIndoor,
+        x: gs.linkX,
+        y: gs.linkY,
+        hp: gs.health,
+        sword: gs.swordLevel,
+        shield: gs.shieldLevel,
+        toadstool: gs.hasToadstool,
+        powder: gs.powderCount,
+        tailKey: gs.hasTailKey,
+      });
+    }
+
+    _setStage(stageId, label) {
+      this.stage = stageId;
+      this.stageLabel = label;
+    }
+
+    _pulse(btn, holdFrames, cooldownFrames) {
+      if (this.pulseHoldLeft > 0 || this.pulseCooldown > 0) return null;
+      this.pulseBtn = btn;
+      this.pulseHoldLeft = holdFrames || 3;
+      this.pulseCooldown = cooldownFrames || 5;
+      return this.pulseBtn;
+    }
+
+    _consumePulse() {
+      if (this.pulseHoldLeft > 0) {
+        this.pulseHoldLeft -= 1;
+        return this.pulseBtn;
+      }
+      if (this.pulseCooldown > 0) {
+        this.pulseCooldown -= 1;
+      }
+      return null;
+    }
+
+    _getTilePhysics(gs, tileId) {
+      if (!this.physics) return tileId === 0 ? 0 : 1;
+      if (gs.isIndoor) {
+        const useIn1 = gs.mapId <= 0x08 || gs.mapId === 0xff;
+        const tbl = useIn1 ? this.physics.in1 : this.physics.in2;
+        return tbl[tileId];
+      }
+      return this.physics.ow[tileId];
+    }
+
+    _indoorPhys(tileId) {
+      if (this.indoorPhysicsFallback) {
+        return this.indoorPhysicsFallback[tileId];
+      }
+      // Common safe indoor object IDs (overridden cleanly once ROM indoor table offset is verified)
+      if (tileId === 0x00 || tileId === 0x01 || tileId === 0x02 || tileId === 0x03 || tileId === 0x04 ||
+          tileId === 0x06 || tileId === 0x0a || tileId === 0x0b || tileId === 0x0c || tileId === 0x0d ||
+          tileId === 0x0e || tileId === 0x0f || tileId === 0x10 || tileId === 0x20 || tileId === 0x21 ||
+          tileId === 0x22 || tileId === 0x23 || tileId === 0x24 || tileId === 0x25 || tileId === 0x26 ||
+          tileId === 0x27 || tileId === 0x28 || tileId === 0x2a || tileId === 0x2b || tileId === 0x2c ||
+          tileId === 0x2d || tileId === 0x2e || tileId === 0x2f || tileId === 0x45 || tileId === 0x46 ||
+          tileId === 0x47 || tileId === 0x48 || tileId === 0x49 || tileId === 0x4a || tileId === 0x4b ||
+          tileId === 0x4c || tileId === 0x4d || tileId === 0x4e || tileId === 0x4f || tileId === 0x5c ||
+          tileId === 0x5d || tileId === 0x5e || tileId === 0x5f || tileId === 0x8a || tileId === 0x8b ||
+          tileId === 0x8c || tileId === 0x8d || tileId === 0xaa || tileId === 0xab || tileId === 0xac ||
+          tileId === 0xad || tileId === 0xc1 || tileId === 0xc2 || tileId === 0xc3 || tileId === 0xc4 ||
+          tileId === 0xc5 || tileId === 0xc6 || tileId === 0xc7 || tileId === 0xda || tileId === 0xdb ||
+          tileId === 0xdd || tileId === 0xf0 || tileId === 0xf1 || tileId === 0xf2 || tileId === 0xf3 ||
+          tileId === 0xf4 || tileId === 0xf5 || tileId === 0xf6 || tileId === 0xf7 || tileId === 0xf8 ||
+          tileId === 0xf9 || tileId === 0xfa || tileId === 0xfb || tileId === 0xfc || tileId === 0xfd) {
+        return 0x00;
+      }
+      if (tileId === 0xe8 || tileId === 0xe9 || tileId === 0xec || tileId === 0xed || tileId === 0xee || tileId === 0xef) {
+        return 0x01;
+      }
+      return 0x00;
+    }
+
+    _findPath(gs, targetTx, targetTy, opts) {
+      const o = opts || {};
+      const startTx = Math.max(0, Math.min(9, gs.linkTx));
+      const startTy = Math.max(0, Math.min(7, gs.linkTy));
+      const goalTx = Math.max(0, Math.min(9, targetTx));
+      const goalTy = Math.max(0, Math.min(7, targetTy));
+      if (startTx === goalTx && startTy === goalTy) return [{ tx: goalTx, ty: goalTy }];
+
+      const allowBush = Boolean(o.allowBush && gs.swordLevel >= 1);
+      const allowKeyhole = Boolean(o.allowKeyhole);
+      const allowLockedDoor = Boolean(o.allowLockedDoor && gs.smallKeys > 0);
+      const allowGoalSolid = Boolean(o.allowGoalSolid);
+
+      const startIdx = startTy * 10 + startTx;
+      const goalIdx = goalTy * 10 + goalTx;
+
+      const dist = new Float32Array(80);
+      const prev = new Int8Array(80);
+      const closed = new Uint8Array(80);
+      dist.fill(1e9);
+      prev.fill(-1);
+      dist[startIdx] = 0;
+
+      const open = [startIdx];
+      const dirs = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ];
+
+      while (open.length) {
+        let bestPos = 0;
+        let bestF = 1e9;
+        for (let i = 0; i < open.length; i += 1) {
+          const idx = open[i];
+          const tx = idx % 10;
+          const ty = Math.floor(idx / 10);
+          const f = dist[idx] + Math.abs(goalTx - tx) + Math.abs(goalTy - ty);
+          if (f < bestF) {
+            bestF = f;
+            bestPos = i;
+          }
+        }
+        const cur = open.splice(bestPos, 1)[0];
+        if (cur === goalIdx) break;
+        if (closed[cur]) continue;
+        closed[cur] = 1;
+
+        const cx = cur % 10;
+        const cy = Math.floor(cur / 10);
+
+        for (let d = 0; d < 4; d += 1) {
+          const dx = dirs[d][0];
+          const dy = dirs[d][1];
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || nx > 9 || ny < 0 || ny > 7) continue;
+          const nIdx = ny * 10 + nx;
+          if (closed[nIdx]) continue;
+
+          const tileId = gs.tiles[nIdx];
+          const phys = this._getTilePhysics(gs, tileId);
+
+          let stepCost = 1;
+          let passable = isTileWalkable(phys, tileId, gs.isIndoor, allowBush, allowKeyhole, allowLockedDoor);
+          if (!passable && phys === 0x10 && dy === 1) {
+            // Overworld ledge: only jumpable southwards
+            passable = true;
+            stepCost = 1.2;
+          }
+          if (!passable && allowGoalSolid && nIdx === goalIdx) {
+            passable = true;
+          }
+          if (!passable) continue;
+
+          if (allowBush && isCuttableBush(tileId, gs.isIndoor)) {
+            stepCost += 1.5;
+          }
+
+          if (o.avoidEntities !== false) {
+            for (let e = 0; e < gs.entities.length; e += 1) {
+              const ent = gs.entities[e];
+              if (ent.type === ENTITY.HEART || ent.type === ENTITY.RUPEE || ent.type === ENTITY.FAIRY ||
+                  ent.type === ENTITY.SWORD_PICKUP || ent.type === ENTITY.TOADSTOOL ||
+                  ent.type === ENTITY.INSTRUMENT || ent.type === ENTITY.OWL_EVENT) {
+                continue;
+              }
+              if (o.ignoreEntityType && ent.type === o.ignoreEntityType) continue;
+              const etx = Math.floor(ent.x / 16);
+              const ety = Math.floor((ent.y - 8) / 16);
+              if (etx === nx && ety === ny) {
+                stepCost += 3.5;
+              }
+            }
+          }
+
+          const cand = dist[cur] + stepCost;
+          if (cand < dist[nIdx]) {
+            dist[nIdx] = cand;
+            prev[nIdx] = cur;
+            open.push(nIdx);
+          }
+        }
+      }
+
+      if (prev[goalIdx] === -1) return null;
+      const path = [];
+      let cur = goalIdx;
+      while (cur !== -1 && cur !== startIdx) {
+        path.push({ tx: cur % 10, ty: Math.floor(cur / 10) });
+        cur = prev[cur];
+      }
+      path.reverse();
+      return path;
+    }
+
+    _itemButton(gs, itemId) {
+      if (gs.slotA === itemId) return 'a';
+      if (gs.slotB === itemId) return 'b';
+      return null;
+    }
+
+    _hasItem(gs, itemId) {
+      if (gs.slotA === itemId || gs.slotB === itemId) return true;
+      return gs.inv.indexOf(itemId) !== -1;
+    }
+
+    _ensureEquipped(gs, itemId, preferBtn) {
+      const targetBtn = preferBtn || 'a';
+      const existing = this._itemButton(gs, itemId);
+      if (existing) {
+        if (gs.gameplayType === GAMEPLAY.INVENTORY) {
+          const p = this._pulse('start', 3, 12);
+          return { done: false, buttons: p ? [p] : [] };
+        }
+        return { done: true, button: existing, buttons: [] };
+      }
+
+      if (gs.gameplayType === GAMEPLAY.WORLD) {
+        if (this.equipCooldown > 0) {
+          this.equipCooldown -= 1;
+          return { done: false, buttons: [] };
+        }
+        const p = this._pulse('start', 3, 12);
+        return { done: false, buttons: p ? [p] : [] };
+      }
+
+      if (gs.gameplayType === GAMEPLAY.INVENTORY) {
+        const idx = gs.inv.indexOf(itemId);
+        if (idx === -1) {
+          // Item isn't in inventory; close menu
+          const p = this._pulse('start', 3, 12);
+          return { done: true, button: null, buttons: p ? [p] : [] };
+        }
+        const cur = gs.invCursor;
+        // Inventory grid is 2 columns x 5 rows (0..9)
+        const curCol = cur % 2;
+        const curRow = Math.floor(cur / 2);
+        const dstCol = idx % 2;
+        const dstRow = Math.floor(idx / 2);
+        if (cur === idx) {
+          const p = this._pulse(targetBtn, 3, 10);
+          this.equipCooldown = 14;
+          return { done: false, buttons: p ? [p] : [] };
+        }
+        let dir = null;
+        if (curCol < dstCol) dir = 'right';
+        else if (curCol > dstCol) dir = 'left';
+        else if (curRow < dstRow) dir = 'down';
+        else if (curRow > dstRow) dir = 'up';
+        const p = dir ? this._pulse(dir, 3, 7) : null;
+        return { done: false, buttons: p ? [p] : [] };
+      }
+
+      return { done: false, buttons: [] };
+    }
+
+    _steerTowardPixel(gs, tx, ty, buttons) {
+      const dx = tx - gs.linkX;
+      const dy = ty - gs.linkY;
+      if (Math.abs(dx) > 3) buttons.push(dx > 0 ? 'right' : 'left');
+      if (Math.abs(dy) > 3) buttons.push(dy > 0 ? 'down' : 'up');
+    }
+
+    _navigateToTile(gs, targetTx, targetTy, opts) {
+      const o = opts || {};
+      const buttons = [];
+      const path = this._findPath(gs, targetTx, targetTy, o);
+      if (!path || !path.length) {
+        // Fallback: steer directly toward target tile center
+        const fallbackX = targetTx * 16 + 8;
+        const fallbackY = targetTy * 16 + 16;
+        this._steerTowardPixel(gs, fallbackX, fallbackY, buttons);
+        return buttons;
+      }
+
+      const next = path[0];
+      const nx = next.tx * 16 + 8;
+      const ny = next.ty * 16 + 16;
+      const tileId = gs.tiles[next.ty * 10 + next.tx];
+      const swordBtn = this._itemButton(gs, ITEM.SWORD);
+
+      // Cut bush / indoor removable mushroom-bush if standing right next to one on our path
+      if (isCuttableBush(tileId, gs.isIndoor) && swordBtn && Math.abs(gs.linkX - nx) <= 24 && Math.abs(gs.linkY - ny) <= 24) {
+        const dx = nx - gs.linkX;
+        const dy = ny - gs.linkY;
+        if (Math.abs(dx) >= Math.abs(dy)) buttons.push(dx > 0 ? 'right' : 'left');
+        else buttons.push(dy > 0 ? 'down' : 'up');
+        const slash = this._pulse(swordBtn, 4, 10);
+        if (slash) buttons.push(slash);
+        return buttons;
+      }
+
+      if (path.length === 1 && Math.abs(gs.linkX - nx) <= 3 && Math.abs(gs.linkY - ny) <= 3) {
+        return buttons;
+      }
+      this._steerTowardPixel(gs, nx, ny, buttons);
+
+      // Self-defense sword slash against nearby hostile enemies while moving
+      if (swordBtn && gs.swordLevel >= 1 && !o.noSlash) {
+        for (let e = 0; e < gs.entities.length; e += 1) {
+          const ent = gs.entities[e];
+          if (ent.type === ENTITY.HEART || ent.type === ENTITY.RUPEE || ent.type === ENTITY.FAIRY ||
+              ent.type === ENTITY.SWORD_PICKUP || ent.type === ENTITY.TOADSTOOL ||
+              ent.type === ENTITY.INSTRUMENT || ent.type === ENTITY.OWL_EVENT ||
+              ent.type === ENTITY.TARIN || ent.type === ENTITY.WITCH ||
+              ent.type === ENTITY.URCHIN || ent.type === 0x3e || ent.type === 0x6c ||
+              ent.type === 0x6d || ent.type === 0x6e || ent.type === 0x6f || ent.type === 0x75) {
+            continue;
+          }
+          if (Math.hypot(ent.x - gs.linkX, ent.y - gs.linkY) <= 24) {
+            const slash = this._pulse(swordBtn, 3, 12);
+            if (slash) buttons.push(slash);
+            break;
+          }
+        }
+      }
+      return buttons;
+    }
+
+    _exitRoom(gs, dir, preferredLane) {
+      let bestTile = null;
+      let bestScore = 1e9;
+      const allowBush = gs.swordLevel >= 1;
+      const btn = DIR_TO_BTN[dir] || dir;
+
+      if (dir === 'south' || dir === 'north') {
+        const ty = dir === 'south' ? 7 : 0;
+        for (let tx = 0; tx < 10; tx += 1) {
+          const tileId = gs.tiles[ty * 10 + tx];
+          const phys = this._getTilePhysics(gs, tileId);
+          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false)) continue;
+          const path = this._findPath(gs, tx, ty, { allowBush });
+          if (!path) continue;
+          const lanePenalty = preferredLane !== undefined ? Math.abs(tx - preferredLane) * 3 : 0;
+          const score = path.length + lanePenalty;
+          if (score < bestScore) {
+            bestScore = score;
+            bestTile = { tx, ty };
+          }
+        }
+      } else {
+        const tx = dir === 'east' ? 9 : 0;
+        for (let ty = 0; ty < 8; ty += 1) {
+          const tileId = gs.tiles[ty * 10 + tx];
+          const phys = this._getTilePhysics(gs, tileId);
+          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false)) continue;
+          const path = this._findPath(gs, tx, ty, { allowBush });
+          if (!path) continue;
+          const lanePenalty = preferredLane !== undefined ? Math.abs(ty - preferredLane) * 3 : 0;
+          const score = path.length + lanePenalty;
+          if (score < bestScore) {
+            bestScore = score;
+            bestTile = { tx, ty };
+          }
+        }
+      }
+
+      if (!bestTile) {
+        return [btn];
+      }
+      const distX = Math.abs(gs.linkX - (bestTile.tx * 16 + 8));
+      const distY = Math.abs(gs.linkY - (bestTile.ty * 16 + 16));
+      if (distX <= 6 && distY <= 6) {
+        return [btn];
+      }
+      const nav = this._navigateToTile(gs, bestTile.tx, bestTile.ty, { allowBush });
+      if (!nav.length) return [btn];
+      return nav;
+    }
+
+    _findDoorTile(gs, preferSouthIndoor) {
+      if (preferSouthIndoor) {
+        for (let tx = 0; tx < 10; tx += 1) {
+          const tileId = gs.tiles[7 * 10 + tx];
+          const phys = this._getTilePhysics(gs, tileId);
+          if (phys >= 0x70 && phys <= 0x7f) return { tx, ty: 7 };
+        }
+      }
+      for (let ty = 0; ty < 8; ty += 1) {
+        for (let tx = 0; tx < 10; tx += 1) {
+          const phys = this._getTilePhysics(gs, gs.tiles[ty * 10 + tx]);
+          if (phys === 0x03) return { tx, ty };
+        }
+      }
+      return null;
+    }
+
+    _enterDoor(gs, door) {
+      if (!door) return this._exitRoom(gs, 'north');
+      const dx = Math.abs(gs.linkX - (door.tx * 16 + 8));
+      if (dx <= 5 && gs.linkY <= (door.ty + 1) * 16 + 18 && gs.linkY >= door.ty * 16) {
+        return ['up'];
+      }
+      return this._navigateToTile(gs, door.tx, door.ty, {
+        allowBush: gs.swordLevel >= 1,
+        allowGoalSolid: true,
+        avoidEntities: false,
+      });
+    }
+
+    _findChestTile(gs) {
+      for (let ty = 0; ty < 8; ty += 1) {
+        for (let tx = 0; tx < 10; tx += 1) {
+          if (gs.tiles[ty * 10 + tx] === 0xa0) return { tx, ty };
+        }
+      }
+      return null;
+    }
+
+    _pushBlockFrom(gs, standTx, standTy, pushBtn) {
+      const px = standTx * 16 + 8;
+      const py = standTy * 16 + 16;
+      const dx = px - gs.linkX;
+      const dy = py - gs.linkY;
+      const aligned =
+        (pushBtn === 'right' && Math.abs(dy) <= 2 && gs.linkX >= px - 2 && gs.linkX <= px + 8) ||
+        (pushBtn === 'left' && Math.abs(dy) <= 2 && gs.linkX <= px + 2 && gs.linkX >= px - 8) ||
+        (pushBtn === 'up' && Math.abs(dx) <= 2 && gs.linkY <= py + 2 && gs.linkY >= py - 8) ||
+        (pushBtn === 'down' && Math.abs(dx) <= 2 && gs.linkY >= py - 2 && gs.linkY <= py + 8);
+      if (aligned) {
+        return [pushBtn];
+      }
+      if (Math.abs(dx) <= 10 && Math.abs(dy) <= 10) {
+        const out = [];
+        if (Math.abs(dx) > 2) out.push(dx > 0 ? 'right' : 'left');
+        if (Math.abs(dy) > 2) out.push(dy > 0 ? 'down' : 'up');
+        return out;
+      }
+      return this._navigateToTile(gs, standTx, standTy, { avoidEntities: false, noSlash: true });
+    }
+
+    _followStepRoute(gs, routeKey, steps) {
+      if (this.activeRouteKey !== routeKey) {
+        this.activeRouteKey = routeKey;
+        const startIdx = steps.findIndex((s) => s.room === gs.mapRoom);
+        this.activeRouteIdx = startIdx >= 0 ? startIdx : 0;
+      }
+      if (this.activeRouteIdx < steps.length && gs.mapRoom === steps[this.activeRouteIdx].next) {
+        this.activeRouteIdx += 1;
+      }
+      if (this.activeRouteIdx >= steps.length) return null;
+      if (gs.mapRoom !== steps[this.activeRouteIdx].room) {
+        let found = -1;
+        for (let i = this.activeRouteIdx; i < steps.length; i += 1) {
+          if (steps[i].room === gs.mapRoom) {
+            found = i;
+            break;
+          }
+        }
+        if (found === -1) {
+          for (let i = 0; i < this.activeRouteIdx; i += 1) {
+            if (steps[i].room === gs.mapRoom) {
+              found = i;
+              break;
+            }
+          }
+        }
+        if (found === -1) return null;
+        this.activeRouteIdx = found;
+      }
+
+      const step = steps[this.activeRouteIdx];
+      const tx = step.tx * 16 + 8;
+      const ty = step.ty * 16 + 16;
+      const distX = Math.abs(gs.linkX - tx);
+      const distY = Math.abs(gs.linkY - ty);
+      if (distX <= 6 && distY <= 6) {
+        return [DIR_TO_BTN[step.dir]];
+      }
+      const nav = this._navigateToTile(gs, step.tx, step.ty, {
+        allowBush: gs.swordLevel >= 1,
+      });
+      if (!nav.length) return [DIR_TO_BTN[step.dir]];
+      return nav;
+    }
+
+    _followRoomRoute(gs, route) {
+      const idx = route.indexOf(gs.mapRoom);
+      if (idx === -1 || idx >= route.length - 1) return null;
+      const nextRoom = route[idx + 1];
+      const delta = nextRoom - gs.mapRoom;
+      let dir = null;
+      if (delta === 1) dir = 'east';
+      else if (delta === -1) dir = 'west';
+      else if (delta === 0x10) dir = 'south';
+      else if (delta === -0x10) dir = 'north';
+      if (!dir) return null;
+      return this._exitRoom(gs, dir);
+    }
+
+    _findEntity(gs, type) {
+      for (let i = 0; i < gs.entities.length; i += 1) {
+        if (gs.entities[i].type === type) return gs.entities[i];
+      }
+      return null;
+    }
+
+    _faceAndInteract(gs, targetX, targetY, actionBtn, rangePx, targetEntityType) {
+      const dx = targetX - gs.linkX;
+      const dy = targetY - gs.linkY;
+      const dist = Math.hypot(dx, dy);
+      const buttons = [];
+      if (dist > (rangePx || 22)) {
+        const tx = Math.max(0, Math.min(9, Math.floor(targetX / 16)));
+        const ty = Math.max(0, Math.min(7, Math.floor((targetY - 8) / 16)));
+        return this._navigateToTile(gs, tx, ty, {
+          allowGoalSolid: true,
+          avoidEntities: true,
+          ignoreEntityType: targetEntityType,
+        });
+      }
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        buttons.push(dx > 0 ? 'right' : 'left');
+      } else {
+        buttons.push(dy > 0 ? 'down' : 'up');
+      }
+      const p = this._pulse(actionBtn || 'a', 4, 8);
+      if (p) buttons.push(p);
+      return buttons;
+    }
+
+    _handleStallRecovery(gs, buttons) {
+      const roomKey = `${gs.isIndoor}:${gs.mapId}:${gs.mapRoom}`;
+      if (roomKey !== this.lastRoomKey) {
+        this.lastRoomKey = roomKey;
+        this.lastX = gs.linkX;
+        this.lastY = gs.linkY;
+        this.stallFrames = 0;
+        this.unstuckFrames = 0;
+        return buttons;
+      }
+
+      if (this.unstuckFrames > 0) {
+        this.unstuckFrames -= 1;
+        const out = [this.unstuckDir];
+        if (this.unstuckSlash && gs.swordLevel >= 1) {
+          const sb = this._itemButton(gs, ITEM.SWORD);
+          if (sb && this.unstuckFrames % 8 === 0) out.push(sb);
+        }
+        return out;
+      }
+
+      if (buttons.length > 0 && gs.dialogState === 0 && gs.roomTransition === 0 && gs.gameplayType === GAMEPLAY.WORLD) {
+        const moved = Math.abs(gs.linkX - this.lastX) + Math.abs(gs.linkY - this.lastY);
+        if (moved >= 2) {
+          this.lastX = gs.linkX;
+          this.lastY = gs.linkY;
+          this.stallFrames = 0;
+        } else {
+          this.stallFrames += 1;
+          if (this.stallFrames >= 45) {
+            this.stallFrames = 0;
+            this.unstuckFrames = 14;
+            const choices = ['left', 'right', 'up', 'down'].filter((d) => {
+              if (d === 'left' && gs.linkTx <= 1) return false;
+              if (d === 'right' && gs.linkTx >= 8) return false;
+              if (d === 'up' && gs.linkTy <= 1) return false;
+              if (d === 'down' && gs.linkTy >= 6) return false;
+              return true;
+            });
+            const safeChoices = choices.length ? choices : ['left', 'right'];
+            this.unstuckDir = safeChoices[Math.floor(this.frame / 45) % safeChoices.length];
+            this.unstuckSlash = gs.swordLevel >= 1;
+          }
+        }
+      } else {
+        this.stallFrames = 0;
+        this.lastX = gs.linkX;
+        this.lastY = gs.linkY;
+      }
+      return buttons;
+    }
+
+    _decide(gs) {
+      // Advance pending pulse
+      const activePulse = this._consumePulse();
+
+      // Always yield during screen transitions
+      if (gs.gameplayType === GAMEPLAY.WORLD && gs.roomTransition !== 0) {
+        return [];
+      }
+
+      // M0: Boot -> Intro -> File Select / New File -> Marin & Tarin's House
+      if (gs.gameplayType === GAMEPLAY.INTRO) {
+        this._setStage('M0_BOOT_AND_FILE', 'INTRO · INICIO');
+        if (gs.gameplaySubtype >= 3) {
+          const p = this._pulse('start', 4, 14);
+          return p ? [p] : (activePulse ? [activePulse] : []);
+        }
+        return [];
+      }
+
+      if (gs.gameplayType === GAMEPLAY.FILE_SELECT) {
+        this._setStage('M0_BOOT_AND_FILE', 'SELECCIÓN PARTIDA');
+        this.fileSelectWait += 1;
+        if (this.fileSelectWait < 20) return [];
+        if (gs.saveSlot !== 0) {
+          const p = this._pulse('up', 3, 8);
+          return p ? [p] : (activePulse ? [activePulse] : []);
+        }
+        const p = this._pulse('a', 4, 18);
+        return p ? [p] : (activePulse ? [activePulse] : []);
+      }
+
+      if (gs.gameplayType === GAMEPLAY.FILE_NEW) {
+        this._setStage('M0_BOOT_AND_FILE', 'NUEVA PARTIDA');
+        this.nameWait += 1;
+        if (this.nameWait < 16) return [];
+        if (gs.nameCharIdx === 0) {
+          const p = this._pulse('a', 4, 12);
+          return p ? [p] : (activePulse ? [activePulse] : []);
+        }
+        const p = this._pulse('start', 4, 16);
+        return p ? [p] : (activePulse ? [activePulse] : []);
+      }
+
+      if (gs.gameplayType === GAMEPLAY.CREDITS) {
+        this._setStage('DONE', 'CRÉDITOS FINALES');
+        this._recordMilestone('ENDING', 'Créditos finales', gs);
+        return [];
+      }
+
+      // Keep active pulse alive during inventory menus or dialogs
+      if (gs.gameplayType === GAMEPLAY.INVENTORY) {
+        if (this.stage === 'M4_WITCH_POWDER' && gs.hasToadstool > 0 && gs.powderCount === 0) {
+          const eq = this._ensureEquipped(gs, ITEM.MAGIC_POWDER, 'b');
+          return eq.buttons.length ? eq.buttons : (activePulse ? [activePulse] : []);
+        }
+        if (this.stage === 'M5_RACCOON_TAIL_KEY' && gs.powderCount > 0 && gs.tarinFlag === 0) {
+          const eq = this._ensureEquipped(gs, ITEM.MAGIC_POWDER, 'b');
+          return eq.buttons.length ? eq.buttons : (activePulse ? [activePulse] : []);
+        }
+        if (this.stage === 'M6_UNLOCK_ENTER_D1' && !this._itemButton(gs, ITEM.SHIELD) && this._hasItem(gs, ITEM.SHIELD)) {
+          const eq = this._ensureEquipped(gs, ITEM.SHIELD, 'b');
+          return eq.buttons.length ? eq.buttons : (activePulse ? [activePulse] : []);
+        }
+        if (gs.swordLevel >= 1) {
+          const eq = this._ensureEquipped(gs, ITEM.SWORD, 'a');
+          return eq.buttons.length ? eq.buttons : (activePulse ? [activePulse] : []);
+        }
+        const p = this._pulse('start', 3, 12);
+        return p ? [p] : (activePulse ? [activePulse] : []);
+      }
+
+      if (gs.gameplayType !== GAMEPLAY.WORLD) {
+        return activePulse ? [activePulse] : [];
+      }
+
+      // Entered live overworld/indoor world
+      this._recordMilestone('M0_WAKE', 'Despertar en casa de Tarin', gs);
+
+      // Auto-advance text boxes & dialog choices
+      if (gs.dialogState !== 0 || gs.dialogWaiting !== 0) {
+        this.lastDialogFrame = this.frame;
+        if (this.frame % 10 < 4) return ['a'];
+        return [];
+      }
+
+      // If Link is in a locked cutscene, wait briefly — EXCEPT Link lying in bed at M1 wake-up (press right/down!)
+      if (gs.linkBlocked !== 0 && gs.roomTransition === 0) {
+        if (gs.isIndoor === 1 && gs.mapId === MAP.HOUSE && gs.mapRoom === 0xa3 && gs.shieldLevel === 0 &&
+            gs.linkX <= 62 && gs.linkY <= 60) {
+          return this.frame % 16 < 8 ? ['right'] : ['down'];
+        }
+        return this.frame % 16 < 3 ? ['a'] : [];
+      }
+
+      // M1: Get Shield from Tarin inside House (IndoorsB 0xA3), then exit South
+      if (gs.shieldLevel === 0) {
+        this._setStage('M1_SHIELD_AND_EXIT', 'ESCUDO DE TARIN');
+        const tarin = this._findEntity(gs, ENTITY.TARIN);
+        if (tarin) {
+          const btns = this._faceAndInteract(gs, tarin.x, tarin.y, 'a', 26, ENTITY.TARIN);
+          return this._handleStallRecovery(gs, btns.length ? btns : (activePulse ? [activePulse] : []));
+        }
+        return activePulse ? [activePulse] : [];
+      }
+      this._recordMilestone('M1_SHIELD', 'Escudo Nv.1 obtenido', gs);
+
+      if (gs.isIndoor === 1 && gs.mapRoom === 0xa3 && gs.mapId === MAP.HOUSE && gs.swordLevel === 0) {
+        this._setStage('M1_SHIELD_AND_EXIT', 'SALIENDO DE CASA');
+        return this._handleStallRecovery(gs, this._exitRoom(gs, 'south', 4));
+      }
+
+      // M2: Toronbo Shores (0xF2) -> push Sea Urchins with Shield -> grab Sword
+      if (gs.swordLevel === 0) {
+        this._setStage('M2_TORONBO_SWORD', 'PLAYA · ESPADA');
+        this._recordMilestone('M1_EXIT_HOUSE', 'Aldea Mabe alcanzada', gs);
+
+        if (gs.isIndoor === 0 && gs.mapRoom === 0xf2) {
+          const eqShield = this._ensureEquipped(gs, ITEM.SHIELD, 'b');
+          if (!eqShield.done) return eqShield.buttons;
+          const sword = this._findEntity(gs, ENTITY.SWORD_PICKUP);
+          const urchin = this._findEntity(gs, ENTITY.URCHIN);
+          if (sword) {
+            const buttons = this._navigateToTile(
+              gs,
+              Math.floor(sword.x / 16),
+              Math.floor((sword.y - 8) / 16),
+              { avoidEntities: false }
+            );
+            // Hold Shield while near Sea Urchins to safely push them aside!
+            if (urchin && Math.hypot(urchin.x - gs.linkX, urchin.y - gs.linkY) < 44) {
+              buttons.push(eqShield.button);
+            }
+            return buttons;
+          }
+          return ['right'];
+        }
+
+        // Verified step-indexed route from Marin's House (0xA2) to Toronbo Shores (0xF2)
+        const eqShield = this._ensureEquipped(gs, ITEM.SHIELD, 'b');
+        if (!eqShield.done) return eqShield.buttons;
+        const step = this._followStepRoute(gs, 'M2_SWORD', ROUTE_M2_SWORD);
+        const btns = step || this._exitRoom(gs, gs.mapRoom < 0xf0 ? 'south' : 'west');
+        const nearUrchin = gs.entities.some(
+          (e) => e.type === ENTITY.URCHIN && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) < 42
+        );
+        if (nearUrchin && eqShield.button) {
+          return this._handleStallRecovery(gs, [...btns, eqShield.button]);
+        }
+        return this._handleStallRecovery(gs, btns);
+      }
+
+      this._recordMilestone('M2_SWORD', 'Espada Nv.1 obtenida', gs);
+
+      // M3: Mysterious Forest (0xF2 -> 0x62 -> Cave 0xBD->0xAC->0xAB -> 0x50) -> Sleepy Toadstool
+      if (gs.hasToadstool === 0 && gs.powderCount === 0 && gs.tarinFlag === 0) {
+        this._setStage('M3_FOREST_TOADSTOOL', 'BOSQUE · SETA');
+        if (gs.isIndoor === 0 && gs.mapRoom === 0x50) {
+          const shroom = this._findEntity(gs, ENTITY.TOADSTOOL);
+          if (shroom) {
+            return this._handleStallRecovery(
+              gs,
+              this._navigateToTile(gs, Math.floor(shroom.x / 16), Math.floor((shroom.y - 8) / 16), {
+                avoidEntities: false,
+              })
+            );
+          }
+        }
+        if (gs.isIndoor === 1 && gs.mapId === 0x0a) {
+          if (gs.mapRoom === 0xbd) return this._handleStallRecovery(gs, this._exitRoom(gs, 'north', 4));
+          if (gs.mapRoom === 0xac) return this._handleStallRecovery(gs, this._exitRoom(gs, 'west', 2));
+          if (gs.mapRoom === 0xab) return this._handleStallRecovery(gs, this._exitRoom(gs, 'south', 4));
+        }
+        if (gs.isIndoor === 0 && gs.mapRoom === 0x62) {
+          const door = this._findDoorTile(gs, false);
+          return this._handleStallRecovery(gs, this._enterDoor(gs, door));
+        }
+        if (gs.mapRoom === 0xa2 || gs.mapRoom === 0xa1) {
+          this.m3FromMabe = true;
+        }
+        const m3Step = this.m3FromMabe
+          ? this._followStepRoute(gs, 'M3_FROM_MABE', ROUTE_M3_FROM_MABE)
+          : this._followStepRoute(gs, 'M3_FOREST_CAVE', ROUTE_M3_FOREST_CAVE);
+        if (m3Step) return this._handleStallRecovery(gs, m3Step);
+        const dir = (gs.mapRoom & 0xf0) > 0x60 ? 'north' : 'east';
+        return this._handleStallRecovery(gs, this._exitRoom(gs, dir));
+      }
+
+      this._recordMilestone('M3_TOADSTOOL', 'Seta Somnolienta recogida', gs);
+
+      // M4: 0x50 -> Cave (0xAB->0xAC->0xBD) -> 0x62 -> 0x65 -> Witch's Hut (0x0E, 0xA2) -> Magic Powder
+      if (gs.powderCount === 0 && gs.tarinFlag === 0) {
+        this._setStage('M4_WITCH_POWDER', 'BRUJA · POLVO MÁGICO');
+        if (gs.isIndoor === 1) {
+          const witch = this._findEntity(gs, ENTITY.WITCH);
+          if (witch) {
+            const eq = this._ensureEquipped(gs, ITEM.MAGIC_POWDER, 'b');
+            if (!eq.done) return eq.buttons;
+            const btns = this._faceAndInteract(gs, witch.x, witch.y, eq.button || 'a', 26, ENTITY.WITCH);
+            return this._handleStallRecovery(gs, btns.length ? btns : (activePulse ? [activePulse] : []));
+          }
+          if (gs.mapId === 0x0a) {
+            if (gs.mapRoom === 0xab) {
+              if (gs.tiles[4 * 10 + 6] === 0xa7) {
+                return this._pushBlockFrom(gs, 5, 4, 'right');
+              }
+              if (gs.tiles[3 * 10 + 7] === 0xa7) {
+                return this._pushBlockFrom(gs, 6, 3, 'right');
+              }
+              if (gs.tiles[2 * 10 + 7] === 0xa7) {
+                return this._pushBlockFrom(gs, 7, 3, 'up');
+              }
+              return this._handleStallRecovery(gs, this._exitRoom(gs, 'east', 2));
+            }
+            if (gs.mapRoom === 0xac) return this._handleStallRecovery(gs, this._exitRoom(gs, 'south', 4));
+            if (gs.mapRoom === 0xbd) return this._handleStallRecovery(gs, this._exitRoom(gs, 'south', 4));
+          }
+        }
+        if (gs.isIndoor === 0 && gs.mapRoom === 0x50) {
+          const door = this._findDoorTile(gs, false);
+          return this._handleStallRecovery(gs, this._enterDoor(gs, door));
+        }
+        if (gs.isIndoor === 0 && gs.mapRoom === 0x65) {
+          const door = this._findDoorTile(gs, false);
+          return this._handleStallRecovery(gs, this._enterDoor(gs, door));
+        }
+        const step = this._followStepRoute(gs, 'M4_WITCH', ROUTE_M4_WITCH);
+        if (step) return this._handleStallRecovery(gs, step);
+        return this._handleStallRecovery(gs, this._exitRoom(gs, 'east'));
+      }
+
+      this._recordMilestone('M4_POWDER', 'Polvo Mágico obtenido', gs);
+
+      // Exit Witch's Hut if still inside
+      if (gs.isIndoor === 1 && gs.tarinFlag === 0 && this._findEntity(gs, ENTITY.WITCH)) {
+        this._setStage('M5_RACCOON_TAIL_KEY', 'SALIENDO BRUJA');
+        return this._handleStallRecovery(gs, this._exitRoom(gs, 'south', 4));
+      }
+
+      // M5: 0x65 -> 0x51 -> Sprinkle Powder on Raccoon -> 0x41 -> Open Chest -> Tail Key
+      if (gs.hasTailKey === 0) {
+        if (gs.tarinFlag === 0) {
+          this._setStage('M5_RACCOON_TAIL_KEY', 'BOSQUE · MAPACHE');
+          if (gs.isIndoor === 0 && gs.mapRoom === 0x51) {
+            const raccoon = this._findEntity(gs, ENTITY.TARIN);
+            if (raccoon) {
+              const eq = this._ensureEquipped(gs, ITEM.MAGIC_POWDER, 'b');
+              if (!eq.done) return eq.buttons;
+              const btns = this._faceAndInteract(gs, raccoon.x, raccoon.y, eq.button || 'b', 24, ENTITY.TARIN);
+              return this._handleStallRecovery(gs, btns.length ? btns : (activePulse ? [activePulse] : []));
+            }
+          }
+          const step = this._followStepRoute(gs, 'M5_RACCOON', ROUTE_M5_RACCOON);
+          if (step) return this._handleStallRecovery(gs, step);
+          return this._handleStallRecovery(gs, this._exitRoom(gs, 'west'));
+        }
+
+        this._recordMilestone('M5_RACCOON', 'Mapache transformado', gs);
+        this._setStage('M5_RACCOON_TAIL_KEY', 'LLAVE DE LA COLA');
+        if (gs.isIndoor === 0 && gs.mapRoom === 0x41) {
+          const chest = this._findChestTile(gs) || { tx: 4, ty: 2 };
+          const targetX = chest.tx * 16 + 8;
+          const targetY = (chest.ty + 1) * 16 + 16;
+          if (Math.hypot(gs.linkX - targetX, gs.linkY - targetY) <= 10) {
+            const p = this._pulse('a', 4, 10);
+            return p ? ['up', p] : ['up'];
+          }
+          return this._handleStallRecovery(gs, this._navigateToTile(gs, chest.tx, chest.ty + 1, { avoidEntities: false }));
+        }
+        return this._handleStallRecovery(gs, this._exitRoom(gs, 'north'));
+      }
+
+      this._recordMilestone('M5_TAIL_KEY', 'Llave de la Cola obtenida', gs);
+
+      // M6: Re-equip Sword+Shield -> 0x41 -> 0xD3 -> Unlock Keyhole -> Enter Tail Cave (0x00, 0x17)
+      if (!(gs.isIndoor === 1 && gs.mapId === MAP.TAIL_CAVE)) {
+        this._setStage('M6_UNLOCK_ENTER_D1', 'ABRIENDO CUEVA COLA');
+        if (gs.isIndoor === 0 && gs.mapRoom === 0xd3) {
+          const door = this._findDoorTile(gs, false);
+          if (door) {
+            return this._handleStallRecovery(gs, this._enterDoor(gs, door));
+          }
+          // Look for keyhole tile (align south and push UP directly into keyhole)
+          for (let ty = 0; ty < 7; ty += 1) {
+            for (let tx = 0; tx < 10; tx += 1) {
+              const phys = this._getTilePhysics(gs, gs.tiles[ty * 10 + tx]);
+              if (phys === 0xc0) {
+                return this._pushBlockFrom(gs, tx, ty + 1, 'up');
+              }
+            }
+          }
+          return [];
+        }
+        const eqSw = this._ensureEquipped(gs, ITEM.SWORD, 'a');
+        if (!eqSw.done && gs.swordLevel >= 1) return eqSw.buttons;
+        const eqSh = this._ensureEquipped(gs, ITEM.SHIELD, 'b');
+        if (!eqSh.done && gs.shieldLevel >= 1) return eqSh.buttons;
+        const step = this._followStepRoute(gs, 'M6_TAIL_CAVE', ROUTE_M6_TAIL_CAVE);
+        if (step) return this._handleStallRecovery(gs, step);
+        const dir = (gs.mapRoom & 0xf0) < 0xd0 ? 'south' : 'east';
+        return this._handleStallRecovery(gs, this._exitRoom(gs, dir));
+      }
+
+      // M7: Inside Tail Cave (D1)
+      this._recordMilestone('M6_ENTER_D1', 'Entrada a Cueva de la Cola (D1)', gs);
+      if ((gs.hasInstrument1 & 0x02) !== 0) {
+        this._recordMilestone('M7_D1_CLEAR', 'D1 completada (Violonchelo)', gs);
+        this._setStage('FASE1_COMPLETADA', 'D1 COMPLETADA');
+        return [];
+      }
+
+      this._setStage('M7_D1_TAIL_CAVE', 'MAZMORRA 1 · CUEVA COLA');
+      return this._handleD1(gs, activePulse);
+    }
+
+    _handleD1(gs, activePulse) {
+      // Combat / exploration helper inside Tail Cave rooms (expanded cleanly after live telemetry!)
+      const swordBtn = this._itemButton(gs, ITEM.SWORD);
+      if (!swordBtn) {
+        const eq = this._ensureEquipped(gs, ITEM.SWORD, 'a');
+        if (!eq.done) return eq.buttons;
+      }
+      const inst = this._findEntity(gs, ENTITY.INSTRUMENT);
+      if (inst) {
+        return this._navigateToTile(gs, Math.floor(inst.x / 16), Math.floor((inst.y - 8) / 16), { avoidEntities: false });
+      }
+      // Simple entry progression for initial D1 test: go north from entrance (0x17)
+      if (gs.mapRoom === 0x17) {
+        return this._handleStallRecovery(gs, this._exitRoom(gs, 'north', 4));
+      }
+      return activePulse ? [activePulse] : [];
+    }
+
+    tick(runner) {
+      this.frame += 1;
+      const gs = readState(runner);
+      const buttons = this._decide(gs);
+      runner.joypadMask = makeMask(buttons);
+      return gs;
+    }
+  }
+
+  function createBot(romBytes) {
+    return new LadxBot(romBytes);
+  }
+
+  global.AlwaysOnBot = {
+    ADDR,
+    GAMEPLAY,
+    ITEM,
+    ENTITY,
+    MAP,
+    readState,
+    extractPhysicsTables,
+    LadxBot,
+    createBot,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

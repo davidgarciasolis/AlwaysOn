@@ -3,7 +3,7 @@
 Aplicación web estática para mantener tu equipo despierto **sin relojes ni distracciones en pantalla**, ahora con:
 
 - **Gameplay 100% (`1`, por defecto)**: reproducción continua sin cortes del TAS oficial 100% de *The Legend of Zelda: Link's Awakening DX* de principio a fin (todas las mazmorras + Mazmorra de Color + jefe final y créditos), con barra de progreso interactiva, selector entre **100% (51m)** y **Any% sin warp glitch (27m)**, velocidad `1×/1.5×/2×`, audio opcional, soporte para **MP4/WebM local** y **Picture-in-Picture**.
-- **GBC Real (`2`)**: emulador real de Game Boy Color (**Gambatte Libretro WASM**) ejecutando directamente tu archivo ROM `.gbc` en el navegador, con guardado SRAM automático (`localStorage`), save states rápidos (`IndexedDB`), audio opcional, fast-forward y soporte de arrastrar y soltar.
+- **GBC Real (`2`)**: emulador real de Game Boy Color (**Gambatte Libretro WASM**) ejecutando directamente tu archivo ROM `.gbc` en el navegador, con **bot autónomo opcional (`BOT: ON/OFF`)** que juega solo mediante pulsaciones reales de mando (sin trucos ni escrituras en memoria), selector de velocidad (`1×/2×/4×`), guardado SRAM automático (`localStorage`), save states rápidos (`IndexedDB`), audio opcional y soporte de arrastrar y soltar.
 - **Isla DX (`3`)**: tributo pixel-art 100 % original con mapa completo `16×16` (256 pantallas), mazmorras de 2 salas, speedrun autónomo en bucle y mapa interactivo (`M`).
 - **Otras 4 escenas relajantes**: `Lluvia` (`4`), `Ondas` (`5`), `Cristal` (`6`) y `Cielo` (`7`).
 
@@ -31,6 +31,17 @@ Puedes pasar un puerto personalizado con `./start.sh 8000`.
 
 ### Opción 2: Abrir directamente
 Haz doble clic en `index.html`. Parámetros opcionales: `?scene=tas|gbc|island|rain|ripples|window|nightsky`, `?room=X,Y`, `?dungeon=D1..D9`, `?ending=1` y `?map=1`.
+
+## Bot autónomo en GBC Real
+
+**GBC Real** incluye un bot autónomo de solo lectura ([gbc-bot.js](file:///home/noname/AlwaysOn/gbc-bot.js)) que lee el estado del juego desde WRAM/HRAM y tablas de colisión de la propia ROM (`readByte`), enviando exclusivamente entradas reales de cruceta y botones (cero trucos ni modificaciones de memoria):
+
+- **Controles**: botón `BOT: ON/OFF` y velocidad `1×/2×/4×` en la barra superior. Al pulsar cualquier tecla manual en el juego, el bot se pausa automáticamente para cederte el control (`?bot=0` inicia directamente en modo manual).
+- **Alcance verificado (Fase 1, hitos `M0`–`M6`)**: desde arranque en frío hasta entrar en la Mazmorra 1 (**Cueva de la Cola**), pasando por la intro y nueva partida, escudo de Tarin, espada en la playa (empujando erizos), Bosque Misterioso y puzle de bloques de la cueva, Seta Somnolienta, Polvo Mágico de la bruja, transformación del mapache y Llave de la Cola.
+- **Prueba headless en Node.js**:
+  ```bash
+  node scripts/test-bot.js 60000
+  ```
 
 ## Atajos de teclado
 
