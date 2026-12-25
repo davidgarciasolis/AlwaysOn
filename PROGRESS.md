@@ -61,6 +61,24 @@ Todas las verificaciones oficiales alcanzaron `M13_D3_CLEAR` en el exterior `0xb
 - **Hitos finales del arranque en frío**: `M11_SHOVEL_BOMBS` (`f=127559`, `hp=33`), `M11_GOLDEN_LEAVES` (`f=143456`, `hp=12`), `M11_SLIME_KEY` (`f=153320`, `hp=24`), `M12_ENTER_D3` (`f=158109`, `0x02:0x52`, `hp=40`), `M13_D3_CLEAR` (`f=188930`, `0x00:0xb5`, `hp=48/48`, `bombs=1`, `rupees=27`, `tradeItem=5`, `goldenLeaves=6`).
 - **Smoke test en Chromium headless (CDP)** sobre `http://127.0.0.1:8765/?scene=gbc&speed=max`: `gbc-bot.js`, `bot/d1-tail-cave.js`, `bot/ow-bowwow.js`, `bot/d2-bottle-grotto.js`, `bot/ow-key-cavern.js` y `bot/d3-key-cavern.js` con HTTP `200`, `window.AlwaysOnBot.createBot` listo (`botReady: true`), `0` errores de consola o página.
 
+## Fase 5 · Túnel del Pescador (en progreso: 5A verificada, 5B en calibración)
+
+### Fase 5A · Mundo exterior M14–M15 (`bot/ow-angler-tunnel.js`) — VERIFICADA (`0` muertes)
+
+- **`m13 → M14_ANGLER_KEY`**: `node scripts/test-bot.js 90000 --from=m13 --target=M14_ANGLER_KEY --save-checkpoint=m14`
+  - Resultado: **exit `0`**, **`42,516` fotogramas (`711.83 s`)**, **`0` muertes**, **22/22 hitos**, `hp=24/48`, `rupees=20`.
+- **`m13 → M15_ENTER_D4`**: `node scripts/test-bot.js 140000 --from=m13 --target=M15_ENTER_D4 --save-checkpoint=m15`
+  - Resultado: **exit `0`**, **`63,096` fotogramas (`1056.4 s` / `17m 36.4s`)**, **`0` muertes**, **23/23 hitos**, entrada en `0x03:0x7a`, `link=(72,31)`, **`hp=40/48`, `bombs=11`, `rupees=2`, `tradeItem=7`, `goldenLeaves=6`**.
+- **Recorrido verificado**: Tarin/Panal (`0x87`, `tradeItem=6`), Oso Chef/Piña (`0x10:0xd7`, `tradeItem=7`), Marin (`0xf5`, `0xdb73=1`), Morsa (`0xfd`), Desierto de Yarna evitando cactus (`0xcf(1,7)→0xdf(0,2)→0xde`) y Lanmola (`0xce`, `M14_ANGLER_KEY`), recarga en tienda de Mabe (`0x93→0x0e:0xa1`) y Gran Hada (`0x52→0x53→0x52`, `48/48 PV`), cerradura del Pescador (`0x2b`), Cueva Tal Tal (`0x0a:0xb7`/`0xbb`/`0xbc`) y cascada (`ALT 0x1b → ALT 0x2b → 0x03:0x7a`).
+
+### Fase 5B · Túnel del Pescador (`bot/d4-anglers-tunnel.js`) — EN CALIBRACIÓN (`0` muertes hasta `0x7b`)
+
+- **Segmento A verificado (`m15` → suelo de `0x77`, checkpoint temporal `roms/.checkpoints/tmp-d4-77b.state`)**: pasarela elevada `0x7a → 0x77 → 0x78 → 0x74 → 0x6f → 0x70`, salto este de 3 tiles con Botas+Pluma → `0x71` (bomba `(6,4)=0xa9`, empuje `(7,4)=0xa7`, Llave #1) → `0x6b` → `0x65` (bomba `(5,4)=0xa9`, Llave #2) → regreso con salto oeste de 3 tiles en `0x70` → suelo de `0x77` (`sk=2`, `bombs=9`, `hp=20/48`, `0` muertes).
+- **Primera mitad del Segmento B verificada desde `tmp-d4-77b`**: despeje de `0x77` (`2× 0x2c` + `0x1b`) y `0x78` (`2× 0x2c` + `0x1b`, ignorando Spark `0x16`), entrada a `0x7b` con **`hp=24/48`, `sk=2`, `bombs=9`, `0` muertes**.
+- **Parada actual diagnosticada**: sala `0x7b` (`f=3616` desde `tmp-d4-77b`, `link=(69,38)` / `(75,38)`, `t=(4,2)`, `hp=24/48`, `0` muertes). El último Water Tektite `0x99` (`(66,110)`, tile `(4,6)`) flota sobre agua profunda `0x0e` (intransitable sin Aletas) y el código actual intenta caminar a `(4,6)` tanto en `combatClearExplicit` como para romper `(4,5)=0xdd`. Fix pendiente: bajar por el este `(7,2)` rompiendo con Espada `(7,3)→(7,4)→(7,5)→(6,5)→(5,5)→(4,5)` (y `(3,5)`), abrir el cofre `(4,4)=a0` (Llave #3) desde `(4,5)` mirando `'up'`, y rematar cualquier `0x99` sobre `0x0e` desde el tile transitable más cercano a `<= 28 px`.
+- **Pendiente hasta `M15_D4_CLEAR`**: resto de Segmento B (`0x7b → 0x78 → 0x79 → 0x75 → 0x70 salto norte → 0x6a → 0x69 → 0x7d/0x7c Llave #4 → 0x69 puerta norte → 0x64`), Segmento C (`0x64` Cue Ball → `0x61` → `0x60` Aletas), Segmento D (`0x63 → 0x68` Llave #5 → `0x67` puzle 5 losetas `0x8b` → `0x1f/0x1e/0x72` → `0x76` Llave Pesadilla) y Segmento E (`0x73 → 0x6e → 0x5f/0x5e → 0x6d → 0x6c → 0x66 → 0xef/0xff` Pez Pescador → `0x62` Arpa del Oleaje → `M15_D4_CLEAR`).
+- **Sintaxis JS y smoke test en Chromium headless (CDP)** (`node -c gbc-bot.js bot/*.js` y `node /tmp/always-browser.cjs`): exit `0`, HTTP `200` en `/gbc-bot.js` y los 7 módulos `/bot/*.js` (`d1-tail-cave.js`, `ow-bowwow.js`, `d2-bottle-grotto.js`, `ow-key-cavern.js`, `d3-key-cavern.js`, `ow-angler-tunnel.js`, `d4-anglers-tunnel.js`), `botReady: true`, `errors: []`.
+
 ## Checkpoints locales (ignorados por Git en `roms/.checkpoints/`)
 
 - `m6.state` (`84,257 B`) — justo al entrar en Cueva de la Cola (`M6_ENTER_D1`, `26,182 f`).
@@ -73,13 +91,17 @@ Todas las verificaciones oficiales alcanzaron `M13_D3_CLEAR` en el exterior `0xb
 - `m12.state` (`84,257 B`) — entrada a Caverna de las Llaves (`M12_ENTER_D3`, `0x02:0x52`, `20` hitos, `bombs=9`).
 - `d3-46.state` (`84,257 B`) — D3 sala `0x46` antes de Botas de Pegaso (`hp=40`, `bombs=3`, `sk=1`, `0` muertes).
 - `m13.state` (`84,257 B`) — Campana Marina recogida y regreso a `0xb5` desde arranque en frío (`M13_D3_CLEAR`, `188,930 f`, `48/48 PV`, `21/21` hitos, `bombs=1`, `rupees=27`, `0` muertes).
+- `m14.state` (`84,257 B`) — `M14_ANGLER_KEY` (`42,516 f` desde `m13`, `22` hitos, `hp=24/48`, `rupees=20`, `0` muertes).
+- `m15.state` (`84,257 B`) — entrada a Túnel del Pescador (`M15_ENTER_D4`, `0x03:0x7a`, `63,096 f` desde `m13`, `23` hitos, `hp=40/48`, `bombs=11`, `rupees=2`, `tradeItem=7`, `goldenLeaves=6`, `0` muertes).
+- `tmp-d4-77b.state` (`84,257 B`, temporal de calibración — borrar al cerrar Fase 5) — suelo de `0x77` tras completar el Segmento A de D4 (`sk=2`, `bombs=9`, `hp=20/48`, `0` muertes).
 
 ## Hoja de ruta
 
 - **Fase 3A (completa)**: `M8_BOWWOW` (cueva de los Moblins + rescate de BowWow) → `M9_ENTER_D2` (Pantano de Goponga + entrada a Gruta del Cántaro).
 - **Fase 3B (completa)**: `M10_D2_CLEAR` — `bot/d2-bottle-grotto.js` verificada en `m8`, `m7`, arranque en frío (`81,437 f`, `0` muertes) y Chromium headless.
 - **Fase 4 (completa)**: Fase 4A y 4B verificadas en `m12` (`35,570 f`), `m9` (`111,563 f`), arranque en frío (`188,930 f` / `3163.20 s`, `21/21` hitos, `0` muertes, `48/48` PV) y Chromium headless.
-- **Fases 5–9**: D4 (Túnel del Pescador) → D5 (Fauces del Bagre) → D6 (Santuario del Rostro) → D7 (Torre del Águila) → D8 (Roca Tortuga) → Huevo del Pez del Viento (`ENDING`).
+- **Fase 5 (en progreso: 5A verificada, 5B en calibración desde `0x7b`)**: D4 (Túnel del Pescador) — `bot/ow-angler-tunnel.js` verificada (`m14`, `m15`, `0` muertes); `bot/d4-anglers-tunnel.js` verificada hasta la entrada de `0x7b` (`tmp-d4-77b`, `0` muertes).
+- **Fases 6–9**: D5 (Fauces del Bagre) → D6 (Santuario del Rostro) → D7 (Torre del Águila) → D8 (Roca Tortuga) → Huevo del Pez del Viento (`ENDING`).
 
 ## Comandos para reanudar verificación
 
@@ -99,4 +121,12 @@ node scripts/test-bot.js 35000 --from=d3-46 --target=M13_D3_CLEAR --dump-rooms
 # Cierre completo de Fase 4 (cuando D3 pase)
 node scripts/test-bot.js 160000 --from=m9 --target=M13_D3_CLEAR
 node scripts/test-bot.js 260000 --target=M13_D3_CLEAR --expect-milestones=21
+
+# Fase 5B (D4) — iteración rápida desde tmp-d4-77b (parado en 0x7b)
+node scripts/test-bot.js 40000 --from=tmp-d4-77b --target=M15_D4_CLEAR --dump-rooms
+
+# Verificación y cierre de Fase 5 (cuando D4 pase)
+node scripts/test-bot.js 70000 --from=m15 --target=M15_D4_CLEAR --save-checkpoint=m16
+node scripts/test-bot.js 180000 --from=m13 --target=M15_D4_CLEAR
+node scripts/test-bot.js 340000 --target=M15_D4_CLEAR --expect-milestones=24 --save-checkpoint=m16
 ```

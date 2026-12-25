@@ -42,6 +42,7 @@
     INDOOR1_ROOM_STATUS: 0xd900,
     D2_ROOM_STATUS: 0xd920,
     D3_ROOM_STATUS: 0xd940,
+    D4_ROOM_STATUS: 0xd960,
     INDOOR2_ROOM_STATUS: 0xda00,
 
     SLOT_B: 0xdb00,
@@ -71,6 +72,9 @@
     HAS_INSTRUMENT1: 0xdb65,
     HAS_INSTRUMENT2: 0xdb66,
     HAS_INSTRUMENT3: 0xdb67,
+    HAS_INSTRUMENT4: 0xdb68,
+    MARIN_FOLLOWING: 0xdb73,
+    MARIN_AT_VILLAGE: 0xdb74,
     HAS_DUNGEON_MAP: 0xdbcc,
     HAS_COMPASS: 0xdbcd,
     HAS_STONE_BEAK: 0xdbce,
@@ -168,6 +172,7 @@
     TAIL_CAVE: 0x00,
     BOTTLE_GROTTO: 0x01,
     KEY_CAVERN: 0x02,
+    ANGLERS_TUNNEL: 0x03,
     SHOP: 0x0e,
     TRENDY_GAME: 0x0f,
     HOUSE: 0x10,
@@ -328,14 +333,15 @@
     allowKeyBlock,
     allowPitJump,
     crystalSwitch,
-    avoidPitBush
+    avoidPitBush,
+    allowDeepWater
   ) {
     if (phys === 0x00 || phys === 0x02 || phys === 0x03 || phys === 0x05 || phys === 0x06 || phys === 0x0a) {
       return true;
     }
     if (!isIndoor && phys === 0x09) return true;
     if (phys >= 0x70 && phys <= 0x7f) return true;
-    if (isIndoor && (phys === 0x0b || phys === 0x8a || phys === 0x8b || tileId === 0xbe || tileId === 0xbf || tileId === 0xcb)) return true;
+    if (isIndoor && (phys === 0x0b || (phys >= 0x88 && phys <= 0x8b) || tileId === 0xbe || tileId === 0xbf || tileId === 0xcb)) return true;
     if (isIndoor && phys >= 0xf0 && phys <= 0xf3) return true;
     if (phys === 0x04 && ((tileId === 0xdb && (crystalSwitch || 0) === 0) || (tileId === 0xdc && (crystalSwitch || 0) !== 0))) {
       return true;
@@ -346,6 +352,7 @@
     if (allowBossDoor && ((phys >= 0x99 && phys <= 0x9c) || tileId === 0xa4 || tileId === 0xa5)) return true;
     if (allowKeyBlock && (phys === 0x98 || tileId === 0xde)) return true;
     if (allowPitJump && phys === 0x50) return true;
+    if (allowDeepWater && phys === 0x07) return true;
     return false;
   }
 
@@ -441,6 +448,13 @@
         d3Status[r] = rb(ADDR.D3_ROOM_STATUS + r);
       }
     }
+    let d4Status = null;
+    if (isIndoor === 1 && mapId === MAP.ANGLERS_TUNNEL) {
+      d4Status = new Uint8Array(32);
+      for (let r = 0; r < 32; r += 1) {
+        d4Status[r] = rb(ADDR.D4_ROOM_STATUS + r);
+      }
+    }
     let owStatus = null;
     let in2Status = null;
     if ((rb(ADDR.HAS_INSTRUMENT2) & 0x02) !== 0) {
@@ -494,6 +508,9 @@
       hasAnglerKey: rb(ADDR.HAS_ANGLER_KEY),
       hasFaceKey: rb(ADDR.HAS_FACE_KEY),
       hasBirdKey: rb(ADDR.HAS_BIRD_KEY),
+      hasFlippers: rb(ADDR.HAS_FLIPPERS),
+      marinFollowing: rb(ADDR.MARIN_FOLLOWING),
+      marinAtVillage: rb(ADDR.MARIN_AT_VILLAGE),
       goldenLeaves: rb(ADDR.GOLDEN_LEAVES),
       tradeItem: rb(ADDR.TRADE_ITEM),
       rupees,
@@ -511,6 +528,7 @@
       hasInstrument1: rb(ADDR.HAS_INSTRUMENT1),
       hasInstrument2: rb(ADDR.HAS_INSTRUMENT2),
       hasInstrument3: rb(ADDR.HAS_INSTRUMENT3),
+      hasInstrument4: rb(ADDR.HAS_INSTRUMENT4),
       health: rb(ADDR.HEALTH),
       maxHearts: rb(ADDR.MAX_HEARTS),
       roomStatus: rb(ADDR.ROOM_STATUS),
@@ -520,6 +538,7 @@
       d1Status,
       d2Status,
       d3Status,
+      d4Status,
       owStatus,
       in2Status,
       tiles,
@@ -695,6 +714,7 @@
       const allowPitJump = Boolean(o.allowPitJump);
       const allowGoalSolid = Boolean(o.allowGoalSolid);
       const avoidPitBush = Boolean(o.avoidPitBush);
+      const allowDeepWater = o.allowDeepWater !== undefined ? Boolean(o.allowDeepWater) : gs.hasFlippers !== 0;
 
       const startIdx = startTy * 10 + startTx;
       const goalIdx = goalTy * 10 + goalTx;
@@ -760,7 +780,8 @@
             allowKeyBlock,
             allowPitJump,
             gs.crystalSwitch,
-            avoidPitBush
+            avoidPitBush,
+            allowDeepWater
           );
           if (!passable && phys === 0x10 && dy === 1) {
             // Overworld ledge: only jumpable southwards
@@ -1001,7 +1022,7 @@
         for (let tx = 0; tx < 10; tx += 1) {
           const tileId = gs.tiles[ty * 10 + tx];
           const phys = this._getTilePhysics(gs, tileId);
-          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false, false, false, false, gs.crystalSwitch)) continue;
+          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false, false, false, false, gs.crystalSwitch, false, gs.hasFlippers !== 0)) continue;
           const path = this._findPath(gs, tx, ty, { allowBush });
           if (!path) continue;
           const lanePenalty = preferredLane !== undefined ? Math.abs(tx - preferredLane) * 3 : 0;
@@ -1016,7 +1037,7 @@
         for (let ty = 0; ty < 8; ty += 1) {
           const tileId = gs.tiles[ty * 10 + tx];
           const phys = this._getTilePhysics(gs, tileId);
-          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false, false, false, false, gs.crystalSwitch)) continue;
+          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false, false, false, false, gs.crystalSwitch, false, gs.hasFlippers !== 0)) continue;
           const path = this._findPath(gs, tx, ty, { allowBush });
           if (!path) continue;
           const lanePenalty = preferredLane !== undefined ? Math.abs(ty - preferredLane) * 3 : 0;
@@ -1186,6 +1207,7 @@
         allowKeyBlock: gs.smallKeys > 0,
         allowPitJump: Boolean(o.allowPitJump),
         allowGoalSolid: true,
+        allowDeepWater: o.allowDeepWater !== undefined ? Boolean(o.allowDeepWater) : gs.hasFlippers !== 0,
       };
       let best = null;
       let bestScore = 1e9;
@@ -1206,7 +1228,9 @@
             gs.hasBossKey > 0,
             navOpts.allowKeyBlock,
             navOpts.allowPitJump,
-            gs.crystalSwitch
+            gs.crystalSwitch,
+            false,
+            navOpts.allowDeepWater
           )
         ) {
           return;
@@ -1246,8 +1270,8 @@
           const tL = gs.tiles[ty * 10 + leftTx];
           const tR = gs.tiles[ty * 10 + leftTx + 1];
           const twoWide =
-            isTileWalkable(this._getTilePhysics(gs, tL), tL, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump, gs.crystalSwitch) &&
-            isTileWalkable(this._getTilePhysics(gs, tR), tR, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump, gs.crystalSwitch);
+            isTileWalkable(this._getTilePhysics(gs, tL), tL, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump, gs.crystalSwitch, false, navOpts.allowDeepWater) &&
+            isTileWalkable(this._getTilePhysics(gs, tR), tR, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump, gs.crystalSwitch, false, navOpts.allowDeepWater);
           if (twoWide) {
             const centerX = (leftTx + 1) * 16;
             const atEdge = dir === 'north' ? gs.linkTy <= 1 : gs.linkTy >= 6;
@@ -1271,8 +1295,8 @@
           const tT = gs.tiles[topTy * 10 + tx];
           const tB = gs.tiles[(topTy + 1) * 10 + tx];
           const twoTall =
-            isTileWalkable(this._getTilePhysics(gs, tT), tT, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump, gs.crystalSwitch) &&
-            isTileWalkable(this._getTilePhysics(gs, tB), tB, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump, gs.crystalSwitch);
+            isTileWalkable(this._getTilePhysics(gs, tT), tT, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump, gs.crystalSwitch, false, navOpts.allowDeepWater) &&
+            isTileWalkable(this._getTilePhysics(gs, tB), tB, 1, false, false, gs.smallKeys > 0, gs.hasBossKey > 0, navOpts.allowKeyBlock, navOpts.allowPitJump, gs.crystalSwitch, false, navOpts.allowDeepWater);
           if (twoTall) {
             const centerY = topTy * 16 + 24;
             const atEdge = dir === 'west' ? gs.linkTx <= 1 : gs.linkTx >= 8;
@@ -1441,7 +1465,7 @@
           if (candTx < 0 || candTx > 9 || candTy < 0 || candTy > 7) continue;
           const tileId = gs.tiles[candTy * 10 + candTx];
           const phys = this._getTilePhysics(gs, tileId);
-          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false, false, false, false, gs.crystalSwitch)) continue;
+          if (!isTileWalkable(phys, tileId, gs.isIndoor, allowBush, false, false, false, false, false, gs.crystalSwitch, false, gs.hasFlippers !== 0)) continue;
           const clear = !gs.entities.some(
             (e) => isHostile(e) && Math.hypot(e.x - (candTx * 16 + 8), e.y - (candTy * 16 + 16)) < 22
           );
@@ -1663,6 +1687,11 @@
         return p ? [p] : (activePulse ? [activePulse] : []);
       }
 
+      if (gs.gameplayType === 0x09 && (gs.dialogState !== 0 || gs.dialogWaiting !== 0)) {
+        this.lastDialogFrame = this.frame;
+        return this.frame % 4 < 2 ? ['a'] : [];
+      }
+
       if (gs.gameplayType !== GAMEPLAY.WORLD) {
         return activePulse ? [activePulse] : [];
       }
@@ -1673,6 +1702,9 @@
       // Auto-advance text boxes & dialog choices rapidly
       if (gs.dialogState !== 0 || gs.dialogWaiting !== 0) {
         this.lastDialogFrame = this.frame;
+        if (gs.isIndoor === 0 && gs.mapRoom === 0xf5) {
+          return this.frame % 4 < 2 ? ['a'] : [];
+        }
         return this.frame % 2 === 0 ? ['a', 'b'] : ['b'];
       }
 
@@ -1971,6 +2003,24 @@
 
       this._recordMilestone('M5_TAIL_KEY', 'Llave de la Cola obtenida', gs);
 
+      if ((gs.hasInstrument4 & 0x02) !== 0) {
+        if (gs.isIndoor === 1 && gs.mapId === MAP.ANGLERS_TUNNEL) {
+          if (gs.mapRoom === 0x7a) {
+            this._setStage('M15_D4_ANGLERS_TUNNEL', 'SALIENDO DE D4');
+            return this._handleStallRecovery(gs, this._exitDungeonDoor(gs, 'south', { preferredLane: 4 }));
+          }
+          this._setStage('M15_D4_ANGLERS_TUNNEL', 'ARPA · SALIENDO D4');
+          return [];
+        }
+        if (gs.isIndoor === 0) {
+          this._recordMilestone('M15_D4_CLEAR', 'D4 completada (Arpa del Oleaje)', gs);
+          this._setStage('M15_D4_CLEAR', 'D4 COMPLETADA · ARPA');
+          return [];
+        }
+        this._setStage('M15_D4_ANGLERS_TUNNEL', 'ARPA · SALIENDO D4');
+        return [];
+      }
+
       if ((gs.hasInstrument3 & 0x02) !== 0) {
         if (gs.isIndoor === 1 && gs.mapId === MAP.KEY_CAVERN) {
           if (gs.mapRoom === 0x52) {
@@ -1982,6 +2032,14 @@
         }
         if (gs.isIndoor === 0) {
           this._recordMilestone('M13_D3_CLEAR', 'D3 completada (Campana Marina)', gs);
+        }
+        if (gs.isIndoor === 1 && gs.mapId === MAP.ANGLERS_TUNNEL) {
+          this._recordMilestone('M15_ENTER_D4', 'Entrada al Túnel del Pescador (D4)', gs);
+          this._setStage('M15_D4_ANGLERS_TUNNEL', 'MAZMORRA 4 · TÚNEL PESCADOR');
+          const d4Fn = CHAPTERS.get('D4_ANGLERS_TUNNEL');
+          return d4Fn ? d4Fn(this, gs, activePulse) : [];
+        }
+        if (this.seenMilestones.has('M13_D3_CLEAR')) {
           const fn = CHAPTERS.get('OW_ANGLER_TUNNEL');
           if (fn) return fn(this, gs, activePulse);
           this._setStage('M13_D3_CLEAR', 'D3 COMPLETADA · CAMPANA');
