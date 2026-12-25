@@ -6,21 +6,9 @@
   const { ITEM, ENTITY } = Bot;
   const LINK_DIR_OPP = ['left', 'right', 'down', 'up']; // 0=right,1=left,2=up,3=down
 
-  const D3_ALL_HOSTILES = new Set([
-    0x0b, 0x0e, 0x0f, 0x10, 0x11, 0x14, 0x19, 0x1a, 0x1b, 0x1c, 0x1e,
-    0x55, 0x56, 0x57, 0x5b, 0x60, 0x9b,
-  ]);
-
-  function d3Status(gs, room) {
-    return gs.d3Status ? gs.d3Status[room - 0x40] : 0;
-  }
-
-  function d3Opened(gs, room) {
-    return (d3Status(gs, room) & 0x10) !== 0;
-  }
-
-  function d3Event(gs, room) {
-    return (d3Status(gs, room) & 0x20) !== 0;
+  // The room status uses bit 4 for both an opened chest and a collected key drop.
+  function d3RewardTaken(gs, room) {
+    return ((gs.d3Status?.[room - 0x40] ?? 0) & 0x10) !== 0;
   }
 
   function doorShut(bot, gs, tx, ty) {
@@ -40,8 +28,7 @@
     return null;
   }
 
-  function grabSafePickup(bot, gs, opts) {
-    const o = opts || {};
+  function grabSafePickup(bot, gs) {
     const inst = bot._findEntity(gs, ENTITY.INSTRUMENT);
     if (inst) {
       const dx = inst.x - gs.linkX;
@@ -69,7 +56,7 @@
       const ty = Math.max(0, Math.min(7, Math.floor(Math.max(0, keyDrop.y - 8) / 16)));
       return bot._handleStallRecovery(gs, bot._navigateToTile(gs, tx, ty, { avoidEntities: false, noSlash: true, allowGoalSolid: true }));
     }
-    if (gs.health < (o.healThreshold !== undefined ? o.healThreshold : gs.maxHearts * 8)) {
+    if (gs.health < gs.maxHearts * 8) {
       for (const e of gs.entities) {
         if (e.type !== ENTITY.FAIRY && e.type !== ENTITY.HEART) continue;
         const tx = Math.max(0, Math.min(9, Math.floor(e.x / 16)));
@@ -145,45 +132,40 @@
       }
     }
     if (!best) return null;
+    const dx = best.x - gs.linkX;
+    const dy = best.y - gs.linkY;
     const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
     if (eq) return eq;
     const swordBtn = bot._itemButton(gs, ITEM.SWORD) || 'a';
     const featherBtn = bot._itemButton(gs, ITEM.ROCS_FEATHER) || 'b';
-    // Jump over incoming Pairodd fireball (0x58)
-    const proj = gs.entities.find((e) => e.type === 0x58 && e.status >= 4 && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 28);
-    if (proj && gs.linkZ === 0) {
-      const pdx = best.x - gs.linkX;
-      const pdy = best.y - gs.linkY;
-      const moveDir = Math.abs(pdx) >= Math.abs(pdy) ? (pdx >= 0 ? 'right' : 'left') : (pdy >= 0 ? 'down' : 'up');
-      return [moveDir, featherBtn];
+    const bombite = gs.mapRoom === 0x43 && best.type === 0x56;
+    const redBombite = gs.mapRoom === 0x41 && best.type === 0x55;
+    if (best.type === 0x57 || bombite || redBombite) {
+      if (bot._d3SpinRoom !== gs.mapRoom) {
+        bot._d3SpinRoom = gs.mapRoom;
+        bot._d3SpinHold = 0;
+      }
+      const reach = bombite ? 23 : 20;
+      if ((best.type !== 0x57 || best.state !== 2) && bot._d3SpinHold >= 56 &&
+        bestDist <= reach && (redBombite || gs.linkZ === 0)) {
+        bot._d3SpinHold = 0;
+        return [];
+      }
+      bot._d3SpinHold += 1;
+      const tx = Math.floor(best.x / 16);
+      const ty = Math.floor((best.y - 8) / 16);
+      const move = bestDist <= reach - 3 ? [] :
+        bot._navigateToTile(gs, tx, ty, { avoidEntities: false, noSlash: true });
+      const projectile = gs.entities.find((e) => e.type === 0x58 && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 23);
+      if ((projectile || (redBombite && bestDist <= 32)) && gs.linkZ === 0) move.push(featherBtn);
+      return [...move, swordBtn];
     }
-    const dx = best.x - gs.linkX;
-    const dy = best.y - gs.linkY;
-    const inRange =
-      best.type === 0x57
-        ? (Math.abs(dx) <= 20 && Math.abs(dy) <= 7) || (Math.abs(dy) <= 20 && Math.abs(dx) <= 7)
-        : bestDist <= 21;
-    if (inRange) {
+    bot._d3SpinHold = 0;
+    if (bestDist <= 21) {
       const face = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
       const p = bot._pulse(swordBtn, 4, 12);
       const hold = p || (activePulse === swordBtn ? activePulse : null);
       return hold ? [face, hold] : [face];
-    }
-    if (best.type === 0x57) {
-      // Camp on the NW mirror point of best's pair so we catch Pairodd immediately upon spawn
-      // (instead of crossing the room and arriving right as it teleports).
-      const campX = best.x < 80 ? best.x : 160 - best.x;
-      const campY = best.y < 72 ? best.y : 144 - best.y;
-      const standX = Math.min(136, campX + 16);
-      const standY = Math.max(30, Math.min(112, campY));
-      if (Math.hypot(gs.linkX - standX, gs.linkY - standY) <= 18) {
-        if (Math.abs(gs.linkX - standX) > 3) return [gs.linkX < standX ? 'right' : 'left'];
-        if (Math.abs(gs.linkY - standY) > 3) return [gs.linkY < standY ? 'down' : 'up'];
-        return [];
-      }
-      const stx = Math.max(1, Math.min(8, Math.floor(standX / 16)));
-      const sty = Math.max(1, Math.min(6, Math.floor(Math.max(0, standY - 8) / 16)));
-      return bot._handleStallRecovery(gs, bot._navigateToTile(gs, stx, sty, { avoidEntities: false, noSlash: true }));
     }
     const tx = Math.max(0, Math.min(9, Math.floor(best.x / 16)));
     const ty = Math.max(0, Math.min(7, Math.floor(Math.max(0, best.y - 8) / 16)));
@@ -192,11 +174,97 @@
     return bot._handleStallRecovery(gs, btns);
   }
 
-  function dashBoots(bot, gs, dir, activePulse) {
+  function clearCrystals(bot, gs) {
+    let target = bot._d3Crystal;
+    if (!target || gs.tiles[target.index] !== 0x88) {
+      target = null;
+      let bestCost = Infinity;
+      for (let ty = 1; ty <= 6; ty += 1) {
+        for (let tx = 1; tx <= 8; tx += 1) {
+          const index = ty * 10 + tx;
+          if (gs.tiles[index] !== 0x88) continue;
+          for (const [ox, oy, dir] of [[1, 0, 'left'], [-1, 0, 'right'], [0, 1, 'up'], [0, -1, 'down']]) {
+            const x = tx + ox;
+            const y = ty + oy;
+            if (bot._getTilePhysics(gs, gs.tiles[y * 10 + x]) !== 0x00) continue;
+            const path = bot._findPath(gs, x, y, { avoidEntities: false });
+            if (!path || path.length >= bestCost) continue;
+            bestCost = path.length;
+            target = { index, tx: x, ty: y, dir };
+          }
+        }
+      }
+      bot._d3Crystal = target;
+    }
+    if (!target) return null;
     const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.PEGASUS_BOOTS);
     if (eq) return eq;
-    const bootsBtn = bot._itemButton(gs, ITEM.PEGASUS_BOOTS) || 'b';
-    return [dir, bootsBtn];
+    const dx = target.tx * 16 + 8 - gs.linkX;
+    const dy = target.ty * 16 + 16 - gs.linkY;
+    const horizontal = target.dir === 'left' || target.dir === 'right';
+    const boots = bot._itemButton(gs, ITEM.PEGASUS_BOOTS);
+    if (target.startedAt != null) {
+      const elapsed = bot.frame - target.startedAt;
+      if (elapsed <= 65 && Math.abs(horizontal ? dy : dx) <= 5) {
+        return elapsed < 28 ? [boots] : [target.dir, boots];
+      }
+      target.startedAt = null;
+      return [];
+    }
+    if (Math.abs(dx) <= 7 && Math.abs(dy) <= 7) {
+      if (horizontal && Math.abs(dy) > 2) return [dy > 0 ? 'down' : 'up'];
+      if (!horizontal && Math.abs(dx) > 2) return [dx > 0 ? 'right' : 'left'];
+      target.startedAt = bot.frame;
+      return [target.dir];
+    }
+    return bot._navigateToTile(gs, target.tx, target.ty, { avoidEntities: false, noSlash: true });
+  }
+
+  function dashAtPairodd(bot, gs) {
+    const enemies = gs.entities.filter((e) => e.type === 0x57 && e.status >= 4);
+    if (!enemies.length) return null;
+    const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.PEGASUS_BOOTS);
+    if (eq) return eq;
+    const boots = bot._itemButton(gs, ITEM.PEGASUS_BOOTS);
+    const dodge = bot._d3PairoddDodge;
+    if (dodge && bot.frame < dodge.until) return [dodge.dir];
+    const shot = gs.entities.find((e) => e.type === 0x58 &&
+      Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 23);
+    if (shot) {
+      const dir = gs.linkY <= 43 || (gs.linkY < 103 && gs.linkY >= shot.y) ? 'down' : 'up';
+      bot._d3PairoddRun = null;
+      bot._d3PairoddDodge = { dir, until: bot.frame + 16 };
+      return [dir];
+    }
+    const dash = bot._d3PairoddRun;
+    if (dash && bot.frame < dash.start + 65) {
+      return bot.frame < dash.start + 26 ? [boots] : [dash.dir, boots];
+    }
+    bot._d3PairoddRun = null;
+    let lane = null;
+    let bestCost = Infinity;
+    for (const enemy of enemies) {
+      const enemyX = enemy.state === 1 ? 160 - enemy.x : enemy.x;
+      const enemyY = enemy.state === 1 ? 144 - enemy.y : enemy.y;
+      for (const [offset, dir] of [[-48, 'right'], [48, 'left']]) {
+        const x = enemyX + offset;
+        if (x < 22 || x > 138) continue;
+        const y = Math.max(29, Math.min(114, enemyY));
+        const cost = Math.hypot(gs.linkX - x, gs.linkY - y);
+        if (cost < bestCost) {
+          lane = { x, y, dir };
+          bestCost = cost;
+        }
+      }
+    }
+    if (!lane) return [];
+    if (Math.abs(gs.linkY - lane.y) <= 3 && Math.abs(gs.linkX - lane.x) <= 4) {
+      bot._d3PairoddRun = { dir: lane.dir, start: bot.frame };
+      return [lane.dir];
+    }
+    const move = [];
+    bot._steerTowardPixel(gs, lane.x, lane.y, move);
+    return move;
   }
 
   function dashJumpRunway(bot, gs, dir, laneCoord, startCheck, takeoffCheck, chargeInPlace) {
@@ -249,9 +317,9 @@
     const hasBossKey = gs.hasBossKey > 0;
     const room = gs.mapRoom;
 
-    // 0x52: Entrance — if hasBoots && !d3Opened(0x53) go east to 0x53; else pot throw north -> 0x51
+    // 0x52: Entrance — if hasBoots && !d3RewardTaken(0x53) go east to 0x53; else pot throw north -> 0x51
     if (room === 0x52) {
-      if (hasBoots && !d3Opened(gs, 0x53)) {
+      if (hasBoots && !d3RewardTaken(gs, 0x53)) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.PEGASUS_BOOTS);
         if (eq) return eq;
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'east', { preferredLane: 3 }));
@@ -270,7 +338,7 @@
     if (room === 0x53) {
       const pickup = grabSafePickup(bot, gs);
       if (pickup) return pickup;
-      if (!d3Opened(gs, 0x53)) {
+      if (!d3RewardTaken(gs, 0x53)) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.PEGASUS_BOOTS);
         if (eq) return eq;
         const bootsBtn = bot._itemButton(gs, ITEM.PEGASUS_BOOTS) || 'b';
@@ -287,7 +355,7 @@
 
     // 0x51: Kill all -> spawns Small Key #1 chest (8,2) -> open -> north to 0x4f (or south to 0x52 when fetching 0x53)
     if (room === 0x51) {
-      if (hasBoots && !d3Opened(gs, 0x53)) {
+      if (hasBoots && !d3RewardTaken(gs, 0x53)) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 4 }));
@@ -295,12 +363,12 @@
       const pickup = grabSafePickup(bot, gs);
       if (pickup) return pickup;
       const chest = bot._findChestTile(gs);
-      if (chest && !d3Opened(gs, 0x51)) {
+      if (chest && !d3RewardTaken(gs, 0x51)) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
         return bot._handleStallRecovery(gs, bot._openChest(gs, chest));
       }
-      if (!chest && !d3Opened(gs, 0x51)) {
+      if (!chest && !d3RewardTaken(gs, 0x51)) {
         const combat = combatClearExplicit(bot, gs, new Set([0x1c, 0x55, 0x14, 0x1b]), activePulse);
         if (combat) return combat;
       }
@@ -311,7 +379,11 @@
 
     // 0x4f: Kill 4x 0x9b (skip fake Zol chest at (7,2)!) -> north to 0x4e (or south to 0x51 when fetching 0x53)
     if (room === 0x4f) {
-      if (hasBoots && !d3Opened(gs, 0x53)) {
+      if (hasBoots && !d3RewardTaken(gs, 0x53)) {
+        const pickup = grabSafePickup(bot, gs);
+        if (pickup) return pickup;
+        const combat = combatClearExplicit(bot, gs, new Set([0x9b]), activePulse);
+        if (combat) return combat;
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 6 }));
@@ -331,7 +403,7 @@
     if (room === 0x4e) {
       const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
       if (eq) return eq;
-      if (hasBoots && !d3Opened(gs, 0x53)) {
+      if (hasBoots && !d3RewardTaken(gs, 0x53)) {
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 6 }));
       }
       return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 6 }));
@@ -341,7 +413,7 @@
     if (room === 0x4c) {
       const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
       if (eq) return eq;
-      if (hasBoots && !d3Opened(gs, 0x53)) {
+      if (hasBoots && !d3RewardTaken(gs, 0x53)) {
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 6 }));
       }
       return bot._handleStallRecovery(gs, bot._enterStairs(gs, { tx: 6, ty: 3 }));
@@ -351,7 +423,7 @@
     if (room === 0x56) {
       const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
       if (eq) return eq;
-      if (hasBoots && !d3Opened(gs, 0x53)) {
+      if (hasBoots && !d3RewardTaken(gs, 0x53)) {
         return bot._handleStallRecovery(gs, bot._enterStairs(gs, { tx: 6, ty: 3 }));
       }
       return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'east', { preferredLane: 3, strictLane: true }));
@@ -361,7 +433,10 @@
     if (room === 0x57) {
       const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
       if (eq) return eq;
-      if (hasBoots && !d3Opened(gs, 0x53)) {
+      if (hasBoots && !d3RewardTaken(gs, 0x53)) {
+        if (gs.linkX < 32) {
+          return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 3 }));
+        }
         if (gs.linkTx === 4 && gs.linkTy >= 5) return ['left'];
         if (gs.linkTx === 3 && gs.linkTy >= 5) return ['up'];
         if (gs.linkTy >= 4 && gs.linkTx < 8) return ['right'];
@@ -383,7 +458,7 @@
 
     // 0x4d: Kill 5x 0x9b -> drops Small Key -> north to 0x4a (or stairs be@(4,4) -> 0x57 when fetching 0x53)
     if (room === 0x4d) {
-      if (hasBoots && !d3Opened(gs, 0x53)) {
+      if (hasBoots && !d3RewardTaken(gs, 0x53)) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
         return bot._handleStallRecovery(gs, bot._enterStairs(gs, { tx: 4, ty: 4 }));
@@ -399,7 +474,14 @@
 
     // 0x4a: Hub #2 (4 visits + raised stairs platform (<=2, <=2))
     if (room === 0x4a) {
-      const pickup = grabSafePickup(bot, gs, { healThreshold: 24 });
+      if (hasBoots && gs.linkTy >= 3 && gs.health <= 32) {
+        const healPot = gs.entities.find((e) => e.type === ENTITY.HEART && e.x === 120 && e.y === 112);
+        if (gs.carrying || (healPot && gs.tiles[6 * 10 + 7] === 0x20)) {
+          const lift = liftAndThrowPot(bot, gs, 7, 6, 104, 116, 'left', activePulse);
+          if (lift) return lift;
+        }
+      }
+      const pickup = grabSafePickup(bot, gs);
       if (pickup) return pickup;
       // Raised stairs platform (reached via 4-key-block gauntlet: 0x49 -> 0x45 -> 0x46 -> 0x4a)
       if (gs.linkTx <= 2 && gs.linkTy <= 2) {
@@ -439,14 +521,14 @@
         if (eq) return eq;
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'east', { preferredLane: 3 }));
       }
-      // Visit 3: !d3Event(0x41) -> north via (7..8,0) into 0x46 bottom-right corridor for Key #4
-      if (!d3Event(gs, 0x41)) {
+      // Visit 3: !d3RewardTaken(0x41) -> north via (7..8,0) into 0x46 bottom-right corridor for Key #4
+      if (!d3RewardTaken(gs, 0x41)) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 8, minLane: 7, maxLane: 8 }));
       }
-      // Visit 4: !d3Opened(0x53) -> south to 0x4d -> 0x57 -> 0x56 -> 0x4c -> 0x4e -> 0x4f -> 0x51 -> 0x52 -> 0x53 (Boots Key #5)
-      if (!d3Opened(gs, 0x53)) {
+      // Visit 4: !d3RewardTaken(0x53) -> south to 0x4d -> 0x57 -> 0x56 -> 0x4c -> 0x4e -> 0x4f -> 0x51 -> 0x52 -> 0x53 (Boots Key #5)
+      if (!d3RewardTaken(gs, 0x53)) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 4 }));
@@ -462,13 +544,18 @@
       const pickup = grabSafePickup(bot, gs);
       if (pickup) return pickup;
       // Gauntlet mode: unlock key block (8,2)=0xde -> north along x=8 into 0x45 (8,7)
-      if (hasBoots && hasBossKey && d3Event(gs, 0x41) && d3Opened(gs, 0x53)) {
+      if (hasBoots && hasBossKey && d3RewardTaken(gs, 0x48) && d3RewardTaken(gs, 0x41) && d3RewardTaken(gs, 0x53)) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
         if (gs.tiles[2 * 10 + 8] === 0xde) {
           return bot._handleStallRecovery(gs, bot._navigateToTile(gs, 8, 2, { allowKeyBlock: true, allowGoalSolid: true, avoidEntities: false }));
         }
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 8, minLane: 8, maxLane: 8 }));
+      }
+      if (hasBoots && !d3RewardTaken(gs, 0x48)) {
+        const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
+        if (eq) return eq;
+        return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 4 }));
       }
       if (hasBoots) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
@@ -479,21 +566,16 @@
         const combat = combatClearExplicit(bot, gs, new Set([0x1c, 0x1b, 0x9b]), activePulse);
         if (combat) return combat;
       }
-      if (!d3Event(gs, 0x48)) {
-        const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
-        if (eq) return eq;
-        return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 4 }));
-      }
       const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
       if (eq) return eq;
       return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 5 }));
     }
 
-    // 0x48: Key #4 drop (2x 0x57 Bombite + 2x 0x9b Zol)
+    // 0x48: Key #3 drop (2x 0x57 Pairodd + 2x 0x9b Zol)
     if (room === 0x48) {
       const pickup = grabSafePickup(bot, gs);
       if (pickup) return pickup;
-      if (!d3Event(gs, 0x48)) {
+      if (!d3RewardTaken(gs, 0x48)) {
         const combat = combatClearExplicit(bot, gs, new Set([0x57, 0x9b]), activePulse);
         if (combat) return combat;
       }
@@ -635,7 +717,7 @@
       if ((gs.linkTx >= 7 && gs.linkTy >= 6) || gs.linkTx === 9) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
-        if (!d3Event(gs, 0x41)) {
+        if (!d3RewardTaken(gs, 0x41)) {
           if (gs.linkTx < 9) {
             return bot._handleStallRecovery(gs, bot._navigateToTile(gs, 9, 6, { avoidEntities: false }));
           }
@@ -646,7 +728,7 @@
         }
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 8, minLane: 7, maxLane: 8 }));
       }
-      if (hasBoots || d3Opened(gs, 0x46)) {
+      if (hasBoots || d3RewardTaken(gs, 0x46)) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 2 }));
@@ -686,14 +768,14 @@
       return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 3 }));
     }
 
-    // 0x47: Nightmare Key east lane x=8 + West side transit (x<=6) to 0x43/0x42/0x41 for Key #5
+    // 0x47: Nightmare Key east lane x=8 + West side transit (x<=6) to 0x43/0x42/0x41 for Key #4
     if (room === 0x47) {
       if (gs.linkTx <= 6) {
         const pickup = grabSafePickup(bot, gs);
         if (pickup) return pickup;
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
-        if (!d3Event(gs, 0x41)) {
+        if (!d3RewardTaken(gs, 0x41)) {
           return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 4, maxLane: 6 }));
         }
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 3 }));
@@ -720,25 +802,63 @@
     if (room === 0x43) {
       const pickup = grabSafePickup(bot, gs);
       if (pickup) return pickup;
-      if (!d3Event(gs, 0x41)) {
-        if (doorShut(bot, gs, 0, 2)) {
-          const combat = combatClearExplicit(bot, gs, new Set([0x56, 0x9b]), activePulse);
-          if (combat) return combat;
+      const explosives = gs.entities.filter((e) => e.status >= 4 &&
+        (e.type === 0x02 || (e.type === 0x56 && e.state !== 0)));
+      if (explosives.length) {
+        const sword = bot._itemButton(gs, ITEM.SWORD);
+        const threat = explosives.find((e) => {
+          const dx = Math.abs(e.x - gs.linkX);
+          const dy = Math.abs(e.y - gs.linkY);
+          return e.type === 0x56 && Math.max(dx, dy) <= 21 && Math.min(dx, dy) <= 7;
+        });
+        if (sword && threat && gs.linkZ === 0 && gs.linkBlocked === 0) {
+          const swing = bot._pulse(sword, 3, 10);
+          if (swing) {
+            const dx = threat.x - gs.linkX;
+            const dy = threat.y - gs.linkY;
+            const face = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+            return [face, swing];
+          }
         }
-        const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
-        if (eq) return eq;
-        return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 2 }));
+
+        const clearance = (x, y) => Math.min(...explosives.map((e) => Math.hypot(x - e.x, y - e.y)));
+        let escape = null;
+        let bestScore = -Infinity;
+        for (let ty = 1; ty <= 6; ty += 1) {
+          for (let tx = 1; tx <= 8; tx += 1) {
+            const path = bot._findPath(gs, tx, ty, { avoidEntities: false });
+            if (!path) continue;
+            const score = Math.min(75, clearance(tx * 16 + 8, ty * 16 + 16))
+              + clearance(path[0].tx * 16 + 8, path[0].ty * 16 + 16) * 0.6 - path.length * 2;
+            if (score > bestScore) {
+              bestScore = score;
+              escape = { tx, ty };
+            }
+          }
+        }
+        if (escape) {
+          const move = bot._navigateToTile(gs, escape.tx, escape.ty, { avoidEntities: false, noSlash: true });
+          const feather = bot._itemButton(gs, ITEM.ROCS_FEATHER);
+          if (feather && gs.linkZ === 0 && clearance(gs.linkX, gs.linkY) <= 35) move.push(feather);
+          return move;
+        }
+      }
+      const dir = d3RewardTaken(gs, 0x41) ? 'south' : 'west';
+      const [tx, ty] = dir === 'south' ? [4, 7] : [0, 2];
+      if (doorShut(bot, gs, tx, ty)) {
+        const combat = combatClearExplicit(bot, gs, new Set([0x56, 0x9b]), activePulse);
+        if (combat) return combat;
       }
       const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
       if (eq) return eq;
-      return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 4 }));
+      return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, dir, { preferredLane: dir === 'south' ? 4 : 2 }));
     }
 
     // 0x42: Bomb west wall (0,3)=0x49 -> 0x41
     if (room === 0x42) {
       const pickup = grabSafePickup(bot, gs);
       if (pickup) return pickup;
-      if (!d3Event(gs, 0x41)) {
+      if (!d3RewardTaken(gs, 0x41)) {
         const combat = combatClearExplicit(bot, gs, new Set([0x9b, 0x0b]), activePulse);
         if (combat) return combat;
         const westTile = gs.tiles[3 * 10 + 0];
@@ -766,11 +886,22 @@
       return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'east', { preferredLane: 2 }));
     }
 
-    // 0x41: Key #5 drop (3x 0x55 Stalfos)
+    // 0x41: Key #4 drop (3x 0x55 red Bombites)
     if (room === 0x41) {
+      const fairy = gs.entities.find((e) => e.type === ENTITY.FAIRY);
+      if (gs.carrying || (gs.health <= 24 && fairy && gs.tiles[4 * 10 + 4] === 0x20)) {
+        // Approach from the east and remove the outer pot before lifting
+        // the one covering the fairy. The remaining pots screen the approach.
+        const potX = !gs.carrying && gs.tiles[4 * 10 + 5] === 0x20 ? 5 : 4;
+        const standX = bot._d3FairyPotX ?? potX * 16 + 24;
+        if (!gs.carrying) bot._d3FairyPotX = potX * 16 + 24;
+        const lift = liftAndThrowPot(bot, gs, potX, 4, gs.carrying ? standX : potX * 16 + 24, 84, 'right', activePulse);
+        if (lift) return lift;
+      }
+      bot._d3FairyPotX = null;
       const pickup = grabSafePickup(bot, gs);
       if (pickup) return pickup;
-      if (!d3Event(gs, 0x41)) {
+      if (!d3RewardTaken(gs, 0x41)) {
         const combat = combatClearExplicit(bot, gs, new Set([0x55, 0x56, 0x9b]), activePulse);
         if (combat) return combat;
       }
@@ -781,82 +912,38 @@
 
     // 2D Side-scroll 0xaa -> 0xab -> 0x5c
     if (room === 0xaa || room === 0xab) {
-      const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
+      const eq = equipPair(bot, gs, ITEM.PEGASUS_BOOTS, ITEM.ROCS_FEATHER);
       if (eq) return eq;
-      const jp = bot._d3Jump || { hold: 0, cool: 0, dir: 'right' };
-      bot._d3Jump = jp;
-      if (jp.hold > 0) {
-        jp.hold -= 1;
-        return [jp.dir, 'b'];
-      }
-      if (jp.cool > 0) jp.cool -= 1;
-      const triggerJump = (dir, hold, cool) => {
-        if (jp.cool > 0) return [dir];
-        jp.dir = dir;
-        jp.hold = hold;
-        jp.cool = cool;
-        return [dir, 'b'];
-      };
       if (room === 0xaa) {
-        if (gs.linkX <= 30 && gs.linkY < 86) {
-          if (gs.linkX < 23) return ['right'];
-          if (gs.linkX > 25) return ['left'];
-          return ['down'];
-        }
-        if (gs.linkX >= 128) {
-          if (gs.linkY > 56) {
-            if (gs.linkX < 134) return ['right'];
-            if (gs.linkX > 138) return ['left'];
-            return ['up'];
-          }
-          return ['right'];
-        }
-        const thwomp = gs.entities.find((e) => e.type === 0xd9);
-        if (thwomp && thwomp.y > 40 && gs.linkX < 68) {
-          return [];
-        }
-        if (gs.linkX >= 42 && gs.linkX <= 54) return triggerJump('right', 18, 26);
-        if (gs.linkX >= 84 && gs.linkX <= 98) return triggerJump('right', 16, 26);
-        return ['right'];
+        if (gs.linkX < 32 && gs.linkY < 32) return ['down'];
+        return ['right', 'a'];
       }
-      // 0xab: spikes (3..6, 6), ladder x=6 (x=104), hop over wall x=7 to ladder x=8 (x=136) -> down to 0x5c
+      // Jump from the entry ledge to the first ladder. Climb above the
+      // pipe and jump right to the ladder that exits into 0x5c.
       if (gs.linkX >= 128) {
         if (gs.linkX < 134) return ['right'];
         if (gs.linkX > 138) return ['left'];
         return ['down'];
       }
-      if (gs.linkX >= 98 && gs.linkX <= 112) {
-        if (gs.linkY > 54) return ['up'];
-        return triggerJump('right', 16, 26);
+      if (gs.linkX >= 109) return ['right', 'b'];
+      if (gs.linkX >= 100 && gs.linkY < 100) {
+        const plant = bot._findEntity(gs, 0xa2);
+        if (gs.linkY > 48 || (plant && plant.y < 56)) return ['up'];
+        return ['right', 'b'];
       }
-      if (gs.linkX >= 42 && gs.linkX <= 54) return triggerJump('right', 18, 26);
-      return ['right'];
+      if (gs.linkX >= 40) return ['right', 'a', 'b'];
+      return ['right', 'a'];
     }
 
     // 0x5c: Smash 0x88 crystals with Pegasus Boots, kill 3x 0x57, exit west to 0x5b
     if (room === 0x5c) {
       const pickup = grabSafePickup(bot, gs);
       if (pickup) return pickup;
+      const crystals = clearCrystals(bot, gs);
+      if (crystals) return crystals;
       if (doorShut(bot, gs, 0, 3)) {
-        const combat = combatClearExplicit(bot, gs, new Set([0x57, 0x9b, 0x19]), activePulse);
-        if (combat) {
-          // If blocked by a crystal 0x88 adjacent to Link, dash through it!
-          const adjCrys = [
-            [1, 0, 'right'], [-1, 0, 'left'], [0, 1, 'down'], [0, -1, 'up'],
-          ].find(([ox, oy]) => {
-            const tx = gs.linkTx + ox;
-            const ty = gs.linkTy + oy;
-            return tx >= 0 && tx <= 9 && ty >= 0 && ty <= 7 && gs.tiles[ty * 10 + tx] === 0x88;
-          });
-          if (adjCrys && bot.stallFrames >= 20) {
-            return dashBoots(bot, gs, adjCrys[2], activePulse);
-          }
-          return combat;
-        }
-      }
-      // Clear path to west door (0,3)
-      if (gs.tiles[3 * 10 + 3] === 0x88 || gs.tiles[3 * 10 + 4] === 0x88) {
-        return dashBoots(bot, gs, 'left', activePulse);
+        const dash = dashAtPairodd(bot, gs);
+        if (dash) return dash;
       }
       const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
       if (eq) return eq;
@@ -867,8 +954,9 @@
     if (room === 0x5b) {
       const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
       if (eq) return eq;
-      if (gs.linkTx >= 8 && gs.linkTy > 1) return ['up'];
-      if (gs.linkTy <= 1 && gs.linkTx > 4) return ['left'];
+      if (gs.linkX > 138) return ['left'];
+      if (gs.linkX >= 128 && gs.linkY > 34) return ['up'];
+      if (gs.linkY <= 34 && gs.linkX > 84) return ['left'];
       return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 4 }));
     }
 
@@ -878,13 +966,12 @@
       if (pickup) return pickup;
       const eyes = gs.entities.filter((e) => e.type === 0x5b && e.status >= 4);
       if (eyes.length) {
-        const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.PEGASUS_BOOTS);
+        const split = eyes.length > 1 || eyes.some((e) => e.hp < 8);
+        const eq = equipPair(bot, gs, ITEM.SWORD, split ? ITEM.ROCS_FEATHER : ITEM.PEGASUS_BOOTS);
         if (eq) return eq;
         const swordBtn = bot._itemButton(gs, ITEM.SWORD) || 'a';
-        const bootsBtn = bot._itemButton(gs, ITEM.PEGASUS_BOOTS) || 'b';
-        // If no eye near ground/visible or stuck on ceiling (state === 0 or y < 28), dash into wall!
-        const allHigh = eyes.every((e) => e.y < 28 || e.state === 0);
-        if (allHigh) {
+        const bootsBtn = bot._itemButton(gs, ITEM.PEGASUS_BOOTS);
+        if (!split && eyes[0].state === 0) {
           const wallDir = gs.linkX > 80 ? 'right' : 'left';
           return [wallDir, bootsBtn];
         }
@@ -892,17 +979,27 @@
         const dx = target.x - gs.linkX;
         const dy = target.y - gs.linkY;
         const dist = Math.hypot(dx, dy);
-        // When merged eye stretches (eyes.length === 1 && target.state === 2), Boots dash horizontally through center!
-        if (eyes.length === 1 && (target.state === 2 || target.state === 3)) {
-          const dashDir = dx >= 0 ? 'right' : 'left';
-          if (Math.abs(dy) > 10) return [dy > 0 ? 'down' : 'up'];
-          return [dashDir, bootsBtn];
+        if (!split && (target.state === 1 || target.state === 2)) return [];
+        if (!split && target.state === 3 && target.role === 4) {
+          const run = bot._d3EyeRun;
+          if (run && bot.frame < run.start + 65) {
+            return bot.frame < run.start + 28 ? [bootsBtn] : [run.dir, bootsBtn];
+          }
+          bot._d3EyeRun = null;
+          if (Math.abs(dx) > 4) return [dx > 0 ? 'right' : 'left'];
+          const dir = dy > 0 ? 'down' : 'up';
+          if (Math.abs(dy) < 33) return [dy > 0 ? 'up' : 'down'];
+          bot._d3EyeRun = { dir, start: bot.frame };
+          return [dir];
         }
-        if (dist <= 30) {
+        bot._d3EyeRun = null;
+        if (dist <= 23) {
           const face = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
           const p = bot._pulse(swordBtn, 4, 10);
           const hold = p || (activePulse === swordBtn ? activePulse : null);
-          return hold ? [face, hold] : [face];
+          const attack = hold ? [face, hold] : [face];
+          if (split && target.state === 1 && gs.linkZ === 0) attack.push(bot._itemButton(gs, ITEM.ROCS_FEATHER));
+          return attack;
         }
         const tx = Math.max(1, Math.min(8, Math.floor(target.x / 16)));
         const ty = Math.max(1, Math.min(6, Math.floor(Math.max(0, target.y - 8) / 16)));

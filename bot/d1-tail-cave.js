@@ -276,6 +276,11 @@
         if (gs.tiles[2 * 10 + 0] === 0x39 && gs.tiles[3 * 10 + 2] === 0xa7) {
           return bot._pushBlockFrom(gs, 3, 3, 'left');
         }
+        // The block at (1,3) narrows the arch to its upper lane.
+        if (gs.tiles[3 * 10 + 1] === 0xa6 && gs.tiles[2 * 10] === 0x09) {
+          if (gs.linkX <= 32 && Math.abs(gs.linkY - 48) <= 2) return ['left'];
+          return bot._handleStallRecovery(gs, bot._navigateToTile(gs, 1, 2, { avoidEntities: false }));
+        }
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 2 }));
       }
       return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 4, allowPitJump: true }));
@@ -294,7 +299,18 @@
       if (needFeather) {
         const stairs = bot._findStairsTile(gs);
         if (stairs) {
-          return bot._handleStallRecovery(gs, bot._enterStairs(gs, stairs));
+          if (gs.linkX < 129 || gs.linkY > 50) {
+            return bot._handleStallRecovery(gs, bot._enterStairs(gs, stairs));
+          }
+          // Cross the stair trigger from both sides. A straight approach
+          // can settle beside it while Link is still on the same tile.
+          const sweep = bot._d1StairsSweep ??= { y: 28, dir: 'right' };
+          if (gs.linkY < sweep.y - 1) return ['down'];
+          if (gs.linkY > sweep.y + 1) return ['up'];
+          if (sweep.dir === 'left' ? gs.linkX > 129 : gs.linkX < 140) return [sweep.dir];
+          sweep.dir = sweep.dir === 'left' ? 'right' : 'left';
+          sweep.y = sweep.y >= 43 ? 28 : sweep.y + 3;
+          return [gs.linkY < sweep.y ? 'down' : 'up'];
         }
         const swordBtn = bot._itemButton(gs, ITEM.SWORD);
         const shieldBtn = bot._itemButton(gs, ITEM.SHIELD);

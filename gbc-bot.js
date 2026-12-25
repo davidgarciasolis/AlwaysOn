@@ -398,7 +398,7 @@
           state: rb(ADDR.ENT_STATE + i),
           hp: rb(ADDR.ENT_HP + i),
         };
-        if (type === ENTITY.GENIE || type === 0x4f) {
+        if (type === ENTITY.GENIE || type === 0x4f || type === 0x5b) {
           entity.role = rb(ADDR.ENT_PRIVATE_STATE + i);
           if (type === 0x4f) entity.variant = rb(ADDR.ENT_VARIANT + i);
         }

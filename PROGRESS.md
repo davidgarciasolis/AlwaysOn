@@ -47,17 +47,24 @@ Hito final del arranque en frío: `M10_D2_CLEAR` en `f=81437`, `0x00:0x24`, `hp=
 - **`m10-leaves → M12_ENTER_D3`**: `node scripts/test-bot.js 20000 --from=m10-leaves --target=M12_ENTER_D3`
   - Resultado: **exit `0`**, **`15,201` fotogramas (`254.51 s`)**, **`0` muertes**, `hp=40`, `bombs=9`, `goldenLeaves=6`, `tradeItem=5` (checkpoint `m12.state` guardado en `14,985 f`, `hp=36`, `bombs=9`, `20` hitos).
 
-### Fase 4B · Mazmorra 3 (`bot/d3-key-cavern.js`) — EN PROGRESO (parcialmente verificada con `0` muertes)
+### Fase 4B · Caverna de las Llaves
 
-- **Verificado en vivo desde `m12` hasta `0x46` (`d3-46.state`, `8,643 f`, `hp=40`, `bombs=3`, `sk=1`, `0` muertes)**:
-  - `0x52` (lanzar vasija al norte) → `0x51` (Llave #1) → `0x4f` → `0x4e` → `0x4c` → `0x56` (puerta Este) → `0x57` (cintas) → `0x4d` (Llave #2) → `0x4a` → `0x49` → `0x45` (**2× Dodongo Snakes `0x60` derrotadas con `6/6` bombas, `hp=40`, `bombs=3`, `0` muertes**) → `0x46`.
-- **Verificado en vivo desde `d3-46` hasta regreso a `0x4a` con Llave Pesadilla (`bk=1`, `hp=40`, `bombs=2`, `sk=1`, `0` muertes)**:
-  - Puzle de bloques en `0x46` (`(6,4)` izq desde `(7,4)`, `(6,3)` abajo desde `(6,2)`) → **Botas de Pegaso** → `0x45` → `0x49` → `0x4a` (limpiar `0xb` + bombardear pared Este `(9,3)=0x4a`) → `0x4b` salto dash Este → `0x47` salto dash Norte → **Llave Pesadilla (`bk=1`)** → `0x47` salto Sur → `0x4b` salto dash Oeste (`chargeInPlace=28`) → `0x4a`.
-- **Pendiente para cerrar Fase 4 (`M13_D3_CLEAR`)**:
-  - Completar la ruta mínima de **5 Llaves Pequeñas** verificada en ROM: resolver `0x48` (2× Pairodd `0x57`, actualmente bloqueado tras `f=6339` en `hp=28` al esperar en `(59,51)`), tramo `0x43 → 0x42 → 0x41` (Llave #4), y `0x53` (Llave #5 con Botas de Pegaso).
-  - Atravesar el corredor obligatorio de 4 bloques con cerradura (`0x49 → 0x45 → 0x46 → 0x4a → escalera 0xaa`).
-  - Calibrar tramo 2D `0xaa → 0xab`, `0x5c` (cristales `0x88` + `3×0x57`), `0x5b` (cintas), jefe **Slime Eyes (`0x5a`)** y **Campana Marina (`0x59`)** → `M13_D3_CLEAR` (`m13.state`).
-  - Verificar `m9 → M13_D3_CLEAR`, arranque en frío `0 → M13_D3_CLEAR` (**21/21 hitos**, `0` muertes) y smoke test en Chromium headless.
+`scripts/test-bot.js` verificó `M13_D3_CLEAR` en el exterior `0xb5`, con **21/21 hitos, 0 muertes, 48 PV y una bomba restante**.
+
+| Origen | Fotogramas |
+| --- | ---: |
+| `m9`, salida de D2 | 109.381 |
+| `m12`, entrada de D3 | 34.334 |
+| `d3-46`, antes de las Botas de Pegaso | 26.908 |
+| `d3-5a`, entrada al jefe | 3.754 |
+
+La ruta recoge la tercera llave con ataques giratorios en `0x48` tras obtener las Botas de Pegaso. Usa una bomba en la pared este de `0x4a` para conseguir la Llave Pesadilla y otra en la pared oeste de `0x42` para llegar a la cuarta llave en `0x41`. La quinta se recoge en `0x53` con las Botas. Link abre los cuatro bloques con cerradura, atraviesa el pasaje 2D y recoge la Campana Marina tras vencer a Slime Eyes.
+
+Desde `m9`, Link entró en D3 con 16 PV. El hada de `0x41` y los corazones de `0x4a` permitieron recuperar vida durante la ruta. Queda por cerrar la verificación en arranque en frío.
+
+- **Chromium headless por CDP** en `http://127.0.0.1:8765/?scene=gbc&speed=max`. `gbc-bot.js` y los cinco módulos del bot respondieron HTTP 200. `window.AlwaysOnBot.createBot` estuvo disponible y CDP registró 0 errores de consola o de página.
+- **Regresiones encontradas al arrancar en frío**. Se ajustaron la puerta y la escalera de D1, la espera para que BowWow despeje el pantano, la evasión contra Hinox y el acceso al cofre de rupias desde `0xa1` al salir de la casa de Madam MeowMeow. Desde `cold-d2-swamp`, el runner verificó `M10_D2_CLEAR` en 25.493 f con 13/13 hitos y 0 muertes.
+- **Pendiente**. La prueba desde `cold-d2-clear` recogió la llave de `0x41` y terminó con una muerte al volver a `0x43` (`f=91.538`). La ejecución posterior desde arranque en frío se registró en `/tmp/always-cold-m13-route-final.log`. Hace falta confirmar su resultado final.
 
 ## Checkpoints locales (ignorados por Git en `roms/.checkpoints/`)
 
@@ -70,12 +77,13 @@ Hito final del arranque en frío: `M10_D2_CLEAR` en `f=81437`, `0x00:0x24`, `hp=
 - `m10-bananas.state`, `m10-trendy.state`, `m10-shop.state`, `m10-gear.state`, `m10-kanalet.state`, `m10-leaves.state` — checkpoints intermedios de la Fase 4A (OW M11).
 - `m12.state` (`84,257 B`) — entrada a Caverna de las Llaves (`M12_ENTER_D3`, `0x02:0x52`, `20` hitos, `bombs=9`).
 - `d3-46.state` (`84,257 B`) — D3 sala `0x46` antes de Botas de Pegaso (`hp=40`, `bombs=3`, `sk=1`, `0` muertes).
+- `m13.state` (`84.257 B`) — Campana Marina recogida y regreso a `0xb5` (`M13_D3_CLEAR`, `48/48 PV`, `21/21` hitos, `0` muertes).
 
 ## Hoja de ruta
 
 - **Fase 3A (completa)**: `M8_BOWWOW` (cueva de los Moblins + rescate de BowWow) → `M9_ENTER_D2` (Pantano de Goponga + entrada a Gruta del Cántaro).
 - **Fase 3B (completa)**: `M10_D2_CLEAR` — `bot/d2-bottle-grotto.js` verificada en `m8`, `m7`, arranque en frío (`81,437 f`, `0` muertes) y Chromium headless.
-- **Fase 4 (en progreso)**: Fase 4A verificada (`m9 → M12_ENTER_D3`, `78,016 f`, `0` muertes, `20/20` hitos); falta cerrar Fase 4B (`M13_D3_CLEAR`, Caverna de las Llaves) + arranque en frío `0 → M13_D3_CLEAR` (`21/21` hitos) + Chromium.
+- **Fase 4 (en progreso)**: Fase 4A verificada (`m9 → M12_ENTER_D3`, `78,016 f`, `0` muertes, `20/20` hitos); Fase 4B alcanza `M13_D3_CLEAR` desde `m12`, `d3-46` y `d3-5a`. El recorrido desde `m9` llegó también a `M13_D3_CLEAR` en 109.381 f. Queda la prueba en arranque en frío.
 - **Fases 5–9**: D4 (Túnel del Pescador) → D5 (Fauces del Bagre) → D6 (Santuario del Rostro) → D7 (Torre del Águila) → D8 (Roca Tortuga) → Huevo del Pez del Viento (`ENDING`).
 
 ## Comandos para reanudar verificación

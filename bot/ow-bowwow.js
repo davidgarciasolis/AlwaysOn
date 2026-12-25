@@ -193,16 +193,24 @@
     }
 
     // Phase B: Lead BowWow west around the rocks into Goponga Swamp (0x24) and enter Bottle Grotto
-    if (gs.mapRoom === 0x23 && gs.health <= 8) {
-      bot._conserveD2Health = true;
-      if (bot._findEntity(gs, GIANT_GOPONGA_FLOWER)) {
-        // Bring BowWow within reach of the giant flower from the upper bank.
-        if (gs.linkX < 49) return ['right'];
-        if (gs.linkY > 50) return ['up'];
-        if (gs.linkX < 98) return ['right'];
-        return [];
+    if (gs.mapRoom === 0x22 || gs.mapRoom === 0x23) {
+      const giantRoom = gs.mapRoom === 0x23;
+      const flower = giantRoom
+        ? bot._findEntity(gs, GIANT_GOPONGA_FLOWER)
+        : gs.entities.find((e) => e.type === ENTITY.GOPONGA_FLOWER && e.y < 80);
+      if (flower) {
+        const tx = giantRoom ? 4 : 6;
+        const ty = giantRoom ? 2 : 3;
+        const x = tx * 16 + 8;
+        const y = ty * 16 + 16;
+        // Bring BowWow within lunge range while leaving room for its target.
+        if (Math.abs(gs.linkX - x) <= 6 && Math.abs(gs.linkY - y) <= 4) {
+          const left = gs.linkX >= x + 5 || (gs.linkX > x - 5 && bot.frame % 28 >= 14);
+          return [left ? 'left' : 'right'];
+        }
+        return bot._navigateToTile(gs, tx, ty, { avoidEntities: true, noSlash: true });
       }
-      const heart = bot._findEntity(gs, ENTITY.HEART);
+      const heart = gs.health < gs.maxHearts * 8 && bot._findEntity(gs, ENTITY.HEART);
       if (heart) {
         if (Math.abs(heart.x - gs.linkX) > 4) return [heart.x < gs.linkX ? 'left' : 'right'];
         return [heart.y < gs.linkY ? 'up' : 'down'];
@@ -232,7 +240,15 @@
     }
 
     const stepB = bot._followStepRoute(gs, 'M9_BOTTLE_GROTTO', ROUTE_M9_BOTTLE_GROTTO);
-    if (stepB) return bot._handleStallRecovery(gs, stepB);
+    if (stepB) {
+      if (gs.mapRoom === 0x22 || gs.mapRoom === 0x23) {
+        const feather = bot._itemButton(gs, ITEM.ROCS_FEATHER);
+        const fireball = gs.entities.find((e) => e.type === ENTITY.FIREBALL &&
+          Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 23);
+        if (feather && fireball && gs.linkZ === 0 && !stepB.includes(feather)) stepB.push(feather);
+      }
+      return bot._handleStallRecovery(gs, stepB);
+    }
 
     // Fallback: route north/west toward 0x24
     const targetDir = (gs.mapRoom & 0xf0) > 0x20 ? 'north' : 'west';

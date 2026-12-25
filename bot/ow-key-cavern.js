@@ -87,6 +87,7 @@
   ];
 
   const TO_84_FROM_MABE = [
+    ...TO_TRENDY_GAME,
     { room: 0xb3, dir: 'north', tx: 6, ty: 0, next: 0xa3 },
     { room: 0xa3, dir: 'north', tx: 6, ty: 0, next: 0x93 },
     { room: 0x93, dir: 'east', tx: 9, ty: 2, next: 0x94 },
@@ -517,7 +518,7 @@
       bot._recordMilestone('M11_GOLDEN_LEAVES', '5 Hojas Doradas obtenidas', gs);
       return [];
     }
-    if (gs.goldenLeaves > k.lastLeaves) {
+    if (gs.goldenLeaves !== k.lastLeaves) {
       if (!gs.isIndoor && gs.mapRoom === 0x58) k.crowDone = true;
       else if (!gs.isIndoor && gs.mapRoom === 0x5a) k.bomberDone = true;
       else if (gs.isIndoor && gs.mapId === MAP.KANALET_CASTLE) {
@@ -1323,7 +1324,7 @@
       return handleKanaletLeaves(bot, gs);
     }
 
-    if (!gs.isIndoor && gs.goldenLeaves < 5 && (gs.mapRoom === 0x49 || gs.mapRoom === 0x48 || gs.mapRoom === 0x58 || gs.mapRoom === 0x59 || gs.mapRoom === 0x68 || gs.mapRoom === 0x69 || gs.mapRoom === 0x6a || gs.mapRoom === 0x5a)) {
+    if (!gs.isIndoor && [0, 1, 2, 3, 4].includes(gs.goldenLeaves) && (gs.mapRoom === 0x49 || gs.mapRoom === 0x48 || gs.mapRoom === 0x58 || gs.mapRoom === 0x59 || gs.mapRoom === 0x68 || gs.mapRoom === 0x69 || gs.mapRoom === 0x6a || gs.mapRoom === 0x5a)) {
       return handleKanaletLeaves(bot, gs);
     }
 

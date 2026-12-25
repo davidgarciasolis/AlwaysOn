@@ -559,7 +559,7 @@
       bot._ssPiranhaSeenUp = false;
       bot._geniePatrol = 'right';
       bot._hinoxDodge = null;
-      bot._hinoxLowHealth = r === 0x28 && bot._conserveD2Health && gs.health <= 16;
+      bot._hinoxLowHealth = r === 0x28 && gs.health <= 32;
     }
 
     // Immediate safe pickups (never try to walk under unlifted 0x20 pots)

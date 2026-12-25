@@ -21,10 +21,7 @@ Este documento permite que otra IA (o sesión nueva) retome el proyecto exactame
 - **Fase 4A (OW M11–M12, `bot/ow-key-cavern.js`) completa y verificada con `0` muertes**:
   - `m9 → M12_ENTER_D3`: **exit `0`**, **`78,016` f (`1306.20 s`)**, **`0` muertes**, **20/20 hitos**, `hp=16`, `bombs=9`, `goldenLeaves=6`, `tradeItem=5`.
   - `m10-leaves → M12_ENTER_D3`: **exit `0`**, **`15,201` f (`254.51 s`)**, **`0` muertes**, `hp=40`, `bombs=9`.
-- **Fase 4B (D3 Caverna de las Llaves, `bot/d3-key-cavern.js`) en progreso (parcialmente verificada con `0` muertes)**:
-  - Desde `m12` hasta `0x46` (`d3-46.state`): `0x52 → 0x51 → 0x4f → 0x4e → 0x4c → 0x56 (Este) → 0x57 → 0x4d → 0x4a → 0x49 → 0x45` (**2× Dodongo Snakes `0x60` muertas con `6/6` bombas, `hp=40`, `bombs=3`, `0` muertes**) → `0x46`.
-  - Desde `d3-46` hasta regreso a `0x4a` con **Llave Pesadilla (`bk=1`)**: `0x46` puzle bloques (**Botas de Pegaso**) → `0x4a` (mata `0xb`, bombardea pared Este `(9,3)=0x4a`) → `0x4b` salto dash Este → `0x47` salto dash Norte → **Llave Pesadilla** → `0x47` salto Sur → `0x4b` salto dash Oeste (`chargeInPlace=28`) → `0x4a` (`hp=40`, `bombs=2`, `sk=1`, `0` muertes).
-  - **Bloqueo exacto al pausar**: sala `0x48` (2× Pairodd `0x57`). El bot se quedó esperando en `(59,51)` con `hp=28` mientras ambos Pairodds permanecían en `(120,96)` y `(114,114)`.
+- **Fase 4B (D3 Caverna de las Llaves, `bot/d3-key-cavern.js`)**: `M13_D3_CLEAR` verificado desde `m9` (**109.381 f**), `m12` (**34.334 f**), `d3-46` (**26.908 f**) y `d3-5a` (**3.754 f**). Las ejecuciones terminaron en `0xb5` con **21/21 hitos, 0 muertes, 48 PV y una bomba restante**. El checkpoint `m13.state` se guardó al recoger la Campana Marina y volver al exterior.
 - **Checkpoints clave en `roms/.checkpoints/` (ignorados por Git)**: `m6`, `m7`, `bw`, `m8`, `m9`, `m10-bananas`, `m10-trendy`, `m10-shop`, `m10-gear`, `m10-kanalet`, `m10-leaves`, **`m12`** (`0x02:0x52`, `bombs=9`, `20` hitos), **`d3-46`** (`0x02:0x46`, `hp=40`, `bombs=3`, `sk=1`).
 - **Archivos activos de la app (`index.html`)**: `gbc-bot.js`, `bot/d1-tail-cave.js`, `bot/ow-bowwow.js`, `bot/d2-bottle-grotto.js`, `bot/ow-key-cavern.js`, `bot/d3-key-cavern.js`.
 - **ADVERTENCIA**: **NUNCA** copiar `roms/.checkpoints/d3-draft/key-cavern-core.js` sobre `gbc-bot.js` (carece del fix de velocidad de Hinox y de las mejoras de Fase 4).
@@ -86,26 +83,16 @@ Este documento permite que otra IA (o sesión nueva) retome el proyecto exactame
 - **Saltos con Botas de Pegaso (`dashJumpRunway` en `bot/d3-key-cavern.js`)**:
   - `0x47` (foso `y=4..5`): norte hasta `linkY <= 66`, sur hasta `linkY >= 112`.
   - `0x4b` (foso de 3 tiles `x=4..6`): este con carrera directa (`x<=28`, salto `x>=56`); oeste requiere **`chargeInPlace=28`** (encarar `'left'` y cargar Botas sin caminar antes de soltar hacia el foso).
-- **Bloqueo actual en `0x48` (Pairodd `0x57` ×2)**:
-  - `0x57` (`hp=2`) dispara proyectiles `0x58` y se teletransporta al punto espejo `(160-x, 144-y)` (`(40,48)↔(120,96)`, `(46,30)↔(114,114)`).
-  - Prueba en vivo (quieto `240 f`): `0x57` **no** se teletransporta solo si Link no se acerca (< ~40 px), por lo que acampar en `(59,51)` deja a ambos inmóviles indefinidamente.
-  - **Solución recomendada**: posponer `0x48` hasta **después** de obtener las Botas de Pegaso en `0x46` (sin rodeo extra, porque se regresa por `0x49`), y usar **dash con Botas + Espada** o cerrar rápido hacia `0x57` y golpear durante `state=1` (al disparar `0x58`, ya funciona el salto de esquiva sobre `0x58`). Reutilizar esa misma táctica en `0x5c` (`3×0x57`).
-- **Advertencia**: `m9 → M12_ENTER_D3` entra a D3 con `hp=16` (mientras `m12.state` tiene `hp=36`); comprobar que el tramo completo `m9 → M13_D3_CLEAR` sobreviva `0x51..0x5a` o recoger corazones / comprar corazón extra en la tienda si hiciera falta.
+- **Pairodds y suministros**. En `0x48`, perseguir a los Pairodds con la espada cargada y soltar el ataque giratorio a corta distancia. En `0x5c`, romper los cristales con las Botas y alinear la embestida con los Pairodds restantes. El bit `0x10` de `0xd940 + (sala - 0x40)` marca tanto los cofres abiertos como las llaves recogidas. En `0x4a` hay un corazón debajo de la vasija `(7,6)`. En `0x41` hay un hada debajo de la vasija `(4,4)`.
+- **Pasaje 2D y jefe**. Embestir contra el Thwomp desde la plataforma superior de `0xaa`. En `0xab`, saltar con las Botas y la Pluma hacia la primera escalera y cruzar el tubo cuando baje la planta. En `0x5a`, un choque con la pared hace caer el ojo. Golpear con la espada hasta que `0xc2b0 + idx` valga `4`, cargar las Botas y embestir por el centro. Usar la Pluma y la Espada para los dos ojos separados.
 
 ## 4. Al retomar
 
-1. **Desbloquear `0x48` en `bot/d3-key-cavern.js`**: cambiar el orden para visitar `0x48` tras conseguir las Botas en `0x46` (o ajustar el combate frente a Pairodd `0x57` sin acampada pasiva), y verificar desde `m12` y `d3-46`.
-2. **Completar y calibrar el resto de D3 hasta `M13_D3_CLEAR` (guardar `m13.state`)**:
-   - `0x43 → 0x42` (bomba oeste `(0,3)=0x49`) → `0x41` (Llave #4 caída).
-   - `0x4a → 0x4d → 0x57 (cintas este/norte/oeste) → 0x56 (escalera) → 0x4c → 0x4e → 0x4f → 0x51 → 0x52 → 0x53` (Llave #5 con Botas de Pegaso) → regreso a `0x4a`.
-   - Corredor de 4 bloques con cerradura: `0x49 (8,2) → 0x45 (8,5) → 0x46 (2,5) → 0x4a (2,2) → escalera (1,2)=be`.
-   - Tramo 2D `0xaa → 0xab → 0x5c` (romper cristales `0x88` con Botas, vencer `3×0x57`) → `0x5b` (cintas a puerta jefe) → `0x5a` (**Slime Eyes `0x5b`**, trazar con `--trace-room=2:5a`) → `0x59` (**Campana Marina `0x39@(4,2)`** → `OW 0xb5` → `M13_D3_CLEAR`).
-3. **Verificación integral de Fase 4**:
-   - `node scripts/test-bot.js 160000 --from=m9 --target=M13_D3_CLEAR` (`0` muertes).
-   - `node scripts/test-bot.js 260000 --target=M13_D3_CLEAR --expect-milestones=21` (`0` muertes, `21/21` hitos).
-   - Smoke test en Chromium headless (CDP) sobre `http://127.0.0.1:8765/?scene=gbc&speed=max`: HTTP `200` en `gbc-bot.js` y todos los `bot/*.js`, `0` errores de consola/página.
-   - Actualizar `PROGRESS.md` y `HANDOFF.md` en español y hacer commit local (sin `git push` ni `roms/`).
-4. **Continuar con las Fases 5–9** hasta los créditos finales (`ENDING`).
+1. Consultar `/tmp/always-cold-m13-route-final.log` si sigue disponible. El comando de cierre es `node scripts/test-bot.js 260000 --target=M13_D3_CLEAR --expect-milestones=21`. Confirmar `SUCCESS` y `deaths: 0` en el resultado final.
+2. Si reaparece la muerte en `0x43`, reproducir desde `cold-d2-clear` y guardar un checkpoint justo al entrar en `0x43` con `--room=2:43`. La última prueba desde `cold-d2-clear` obtuvo la llave de `0x41` con 32 PV y murió al volver por `0x43` (`f=91.538`, `sk=3`, una bomba). Trazar el retorno con `--trace-room=2:43`. La sala vuelve a cerrar la salida sur cuando reaparecen los Bombites.
+3. Continuar con la Fase 5 desde `m13`. La exploración local con entradas de mando llegó a `0x98` por `0xb5 → 0xb6 → 0xb7 → 0xa7 → 0xa8`. En `0xb6` se cruza dos veces agua con la Pluma hacia el este. En `0xb7` se salta la columna de agua `x=2` y se sale al norte por la columna `x=4`. Esta ruta se probó en un script temporal y todavía falta integrar el capítulo modular de D4.
+4. En la ROM local, el túnel de la Aldea Animal enlaza los exteriores `0xaa` y `0xab` a través de `0x11:0xd0` y `0x11:0xd1`. Lanmola aparece en `OW 0xce` como entidad `0x87`. La progresión pasa por acompañar a Marin hasta la morsa, conseguir la Llave del Pescador y abrir la cascada. [Guía de la Aldea Animal](https://en.01nintendo.com/zelda/zelda4/links-awakening-walkthrough-4/) · [Guía del Desierto de Yarna y la cascada](https://en.01nintendo.com/zelda/zelda4/links-awakening-walkthrough-5/).
+5. Continuar con las Fases 6–9 tras verificar D4. El prompt de continuación está en [CONTINUAR.md](CONTINUAR.md).
 
 El runner `scripts/test-bot.js` acepta `--room=2:4a` o `--room=ow:c6` para guardar checkpoints en una sala objetivo, y `--trace-room` usa el mismo formato (`ow:<hex>` o `<mapHex>:<roomHex>`). Una muerte o un número de hitos distinto de `--expect-milestones` hacen fallar la ejecución.
 
