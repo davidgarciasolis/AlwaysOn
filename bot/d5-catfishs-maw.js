@@ -34,10 +34,6 @@
     return (d5Status(gs, room) & mask) !== 0;
   }
 
-  function d5Opened(gs, room) {
-    return d5Flag(gs, room, 0x10);
-  }
-
   function doorShut(bot, gs, tx, ty) {
     const t = gs.tiles[ty * 10 + tx];
     const p = bot._getTilePhysics(gs, t);
@@ -131,10 +127,18 @@
     return bestDir ? [bestDir] : null;
   }
 
+  function jumpPastEnemies(bot, gs, move) {
+    const feather = bot._itemButton(gs, ITEM.ROCS_FEATHER);
+    if (!feather || gs.linkZ !== 0 || gs.linkX < 16 || gs.linkX > 145 || gs.linkY < 22 || gs.linkY > 115) return move;
+    const nearby = gs.entities.some((e) => (e.type === IRON_MASK || e.type === ENTITY.STALFOS_EV ||
+      e.type === ENTITY.STALFOS_AGG || e.type === ENTITY.KEESE) && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 23);
+    return nearby ? [...move, feather] : move;
+  }
+
   function openChestNow(bot, gs, cx, cy, activePulse) {
     const targetX = cx * 16 + 8;
-    const targetY = (cy + 1) * 16 + 10;
-    if (Math.abs(gs.linkX - targetX) <= 5 && gs.linkY <= targetY + 1 && gs.linkY >= cy * 16 + 16) {
+    const chestY = (cy + 1) * 16;
+    if (Math.abs(gs.linkX - targetX) <= 5 && gs.linkY >= chestY && gs.linkY <= chestY + 21) {
       const p = bot._pulse('a', 3, 18);
       const hold = p || (activePulse === 'a' ? activePulse : null);
       return hold ? ['up', hold] : ['up'];
@@ -144,7 +148,7 @@
 
   function hookshotFrom(bot, gs, standTx, standTy, faceDir, activePulse, opts) {
     const o = opts || {};
-    const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.HOOKSHOT);
+    const eq = equipPair(bot, gs, o.otherItem || ITEM.SWORD, ITEM.HOOKSHOT);
     if (eq) return eq;
     if (gs.entities.some((e) => e.type === HOOKSHOT_PROJ || e.type === HOOKSHOT_BRIDGE)) {
       return [];
@@ -178,55 +182,69 @@
     return safeNav(bot, gs, standTx, standTy, { avoidEntities: false, noSlash: true });
   }
 
-  function liftPot(bot, gs, potTx, potTy, approachTx, approachTy, faceDir, activePulse) {
+  function liftPot(bot, gs, approachTx, approachTy, face = 'up') {
     const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.BRACELET);
     if (eq) return eq;
     const brBtn = bot._itemButton(gs, ITEM.BRACELET) || 'b';
-    if (gs.carrying > 0) {
-      const throwDir = faceDir === 'up' ? 'down' : faceDir === 'down' ? 'up' : faceDir === 'left' ? 'right' : 'left';
-      const p = bot._pulse(brBtn, 4, 14);
-      return p ? [throwDir, p] : [throwDir];
+    if (gs.carrying > 1 || (gs.carrying === 1 && gs.linkBlocked !== 0)) {
+      bot._d5PotPullUntil = 0;
+      return [];
     }
+    if (gs.carrying === 1) return ['down', brBtn];
+    const pull = face === 'right' ? 'left' : face === 'left' ? 'right' : 'down';
+    if (gs.linkBlocked === 1 && bot.frame < bot._d5PotPullUntil) return [pull, brBtn];
+    if (gs.linkBlocked === 1 && gs.linkAnim >= 54 && gs.linkAnim <= 61) {
+      bot._d5PotPullUntil = bot.frame + 16;
+      return [pull, brBtn];
+    }
+    bot._d5PotPullUntil = 0;
     const sx = approachTx * 16 + 8;
     const sy = approachTy * 16 + 16;
+    if (face !== 'up' && Math.abs(gs.linkX - sx) <= 5 && Math.abs(gs.linkY - sy) <= 8 && Math.abs(gs.linkY - sy) > 2) {
+      return [gs.linkY < sy ? 'down' : 'up'];
+    }
     if (Math.abs(gs.linkX - sx) <= 4 && Math.abs(gs.linkY - sy) <= 5) {
-      const p = bot._pulse(brBtn, 5, 16);
-      const hold = p || (activePulse === brBtn ? activePulse : null);
-      return hold ? [faceDir, hold] : [faceDir];
+      return [face, brBtn];
     }
     return safeNav(bot, gs, approachTx, approachTy, { avoidEntities: false, noSlash: true });
   }
 
   function farmBombsIn96(bot, gs, targetBombs, activePulse) {
-    const pickup = gs.entities.find((e) => e.type === BOMB_PICKUP || (e.type === ENTITY.HEART && gs.health < 52));
-    if (pickup) return walkToEntity(bot, gs, pickup);
     if (gs.carrying > 0) {
-      const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.BRACELET);
-      if (eq) return eq;
-      const brBtn = bot._itemButton(gs, ITEM.BRACELET) || 'b';
-      const p = bot._pulse(brBtn, 4, 14);
-      return p ? ['down', p] : ['down'];
+      return liftPot(bot, gs, 6, 4);
     }
-    const pot52 = gs.tiles[2 * 10 + 5] === 0x20;
-    const pot62 = gs.tiles[2 * 10 + 6] === 0x20;
-    const pot63 = gs.health < 52 && gs.tiles[3 * 10 + 6] === 0x20;
-    if (pot63) return liftPot(bot, gs, 6, 3, 6, 4, 'up', activePulse);
-    if (pot52) return liftPot(bot, gs, 5, 2, 5, 3, 'up', activePulse);
-    if (pot62) return liftPot(bot, gs, 6, 2, 6, 3, 'up', activePulse);
-    if (gs.bombCount < targetBombs) {
-      return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 4 }));
+    const fight = combatClearD5(bot, gs, new Set([0x9b]), false, activePulse);
+    if (fight) return fight;
+    const supplies = gs.entities.filter((e) => e.type === BOMB_PICKUP || (e.type === ENTITY.HEART && gs.health < 48));
+    const pickup = supplies.find((e) => {
+      const tx = e.x >> 4;
+      const ty = (e.y - 8) >> 4;
+      return gs.tiles[ty * 10 + tx] !== 0x20;
+    });
+    if (pickup) {
+      if (gs.linkX < pickup.x - 6 && gs.linkY > pickup.y + 2 && gs.linkY <= pickup.y + 10) return ['up'];
+      return walkToEntity(bot, gs, pickup);
+    }
+    if (supplies.some((e) => e.type === ENTITY.HEART)) return liftPot(bot, gs, 6, 4);
+    if (gs.bombCount < targetBombs && supplies.some((e) => e.type === BOMB_PICKUP && e.x === 88)) {
+      return liftPot(bot, gs, 4, 2, 'right');
+    }
+    if (gs.bombCount < targetBombs && supplies.some((e) => e.type === BOMB_PICKUP && e.x === 104)) {
+      if (gs.tiles[3 * 10 + 6] === 0x20) return liftPot(bot, gs, 6, 4);
+      return liftPot(bot, gs, 6, 3);
     }
     return null;
   }
 
   function killIronMask(bot, gs, target, hasHookshot, activePulse) {
     if (hasHookshot) {
-      const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.HOOKSHOT);
+      const weapon = gs.mapRoom === 0x9c ? ITEM.ROCS_FEATHER : ITEM.SWORD;
+      const eq = equipPair(bot, gs, weapon, ITEM.HOOKSHOT);
       if (eq) return eq;
       if (gs.entities.some((e) => e.type === HOOKSHOT_PROJ)) return [];
       const dx = target.x - gs.linkX;
       const dy = target.y - gs.linkY;
-      if (target.unmasked) {
+      if (target.unmasked && gs.mapRoom !== 0x9c) {
         const swordBtn = bot._itemButton(gs, ITEM.SWORD) || 'a';
         if (Math.hypot(dx, dy) <= 24) {
           const face = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
@@ -252,8 +270,10 @@
       const ttx = Math.max(1, Math.min(8, Math.floor(target.x / 16)));
       const tty = Math.max(1, Math.min(6, Math.floor(Math.max(0, target.y - 8) / 16)));
       if (Math.abs(dx) < Math.abs(dy)) {
+        if (gs.linkTx === ttx) return [dx > 0 ? 'right' : 'left'];
         return safeNav(bot, gs, ttx, gs.linkTy, { avoidEntities: false, noSlash: true });
       }
+      if (gs.linkTy === tty) return [dy > 0 ? 'down' : 'up'];
       return safeNav(bot, gs, gs.linkTx, tty, { avoidEntities: false, noSlash: true });
     }
 
@@ -345,7 +365,7 @@
       if (e.status !== 5 && e.status !== 4) continue;
       const d = Math.hypot(e.x - gs.linkX, e.y - gs.linkY);
       // Clear weaker enemies (e.g. Keese) before flanking shielded Iron Masks
-      const maskPenalty = !hasHookshot && e.type === IRON_MASK ? 1000 : 0;
+      const maskPenalty = e.type === IRON_MASK ? (!hasHookshot ? 1000 : (e.unmasked ? -200 : 0)) : 0;
       const score = d + maskPenalty;
       if (score < bestScore) {
         bestScore = score;
@@ -426,6 +446,20 @@
     const dx = ms.x - gs.linkX;
     const dy = ms.y - gs.linkY;
     const dist = Math.hypot(dx, dy);
+    const swordBtn = bot._itemButton(gs, ITEM.SWORD) || 'a';
+    const spinning = ms.state < 9 && bot._d5SpinRoom === gs.mapRoom && bot._d5SpinHold >= 56;
+    if (bot._d5SpinRoom !== gs.mapRoom || ms.state >= 9) {
+      bot._d5SpinRoom = gs.mapRoom;
+      bot._d5SpinHold = 0;
+    }
+    const charge = (move) => {
+      bot._d5SpinHold += 1;
+      return [...move, swordBtn];
+    };
+    if (spinning && dist <= 22 && (ms.state === 4 || ms.state === 5 || (ms.state === 8 && ms.z <= 8))) {
+      bot._d5SpinHold = 0;
+      return [];
+    }
 
     const isWalkablePx = (px, py) => {
       if (px < 12 || px > 148 || py < 12 || py > 116) return false;
@@ -451,6 +485,16 @@
       const mtx = Math.max(1, Math.min(8, Math.floor(txX / 16)));
       const mty = Math.max(1, Math.min(6, Math.floor(Math.max(0, txY - 8) / 16)));
       return safeNav(bot, gs, mtx, mty, { avoidEntities: false, noSlash: true });
+    };
+
+    const flank = () => {
+      const side = ms.x >= 60 && (gs.linkX <= ms.x || ms.x > 100) ? -1 : 1;
+      if (gs.linkY > ms.y + 7) {
+        const flankX = ms.x + side * 40;
+        if (Math.abs(gs.linkX - flankX) > 4) return [gs.linkX < flankX ? 'right' : 'left'];
+        return ['up'];
+      }
+      return moveDirectToward(ms.x + side * 12, ms.y);
     };
 
     const holdMidRange = (biasCenter) => {
@@ -492,7 +536,7 @@
       }
       if (ms.state === 10 || (ms.state === 11 && (ms.timer === 0 || ms.timer >= 100))) {
         const bombBtn = bot._itemButton(gs, ITEM.BOMBS) || 'b';
-        if (dist <= 13) {
+        if (dist <= (gs.mapRoom === 0x80 ? 9 : 13)) {
           const p = bot._pulse(bombBtn, 4, 24);
           const hold = p || (activePulse === bombBtn ? activePulse : null);
           return hold ? [hold] : [];
@@ -506,28 +550,42 @@
     // Rule A (07:70f3): giant sword swing (state 6) only hits Link.y in [ms.y+4, ms.y+28] and |Link.x-(ms.x+sx)|<26
     if (ms.state === 6) {
       const sx = ms.facing === 0 ? 8 : -8;
+      const swordDx = gs.linkX - (ms.x + sx);
+      if (spinning && dist <= 22 && (gs.linkY < ms.y + 4 || Math.abs(swordDx) >= 26)) {
+        bot._d5SpinHold = 0;
+        return [];
+      }
       const inDangerY = gs.linkY >= ms.y - 2 && gs.linkY <= ms.y + 34;
-      const inDangerX = Math.abs(gs.linkX - (ms.x + sx)) <= 32;
+      const inDangerX = Math.abs(swordDx) <= 32;
       if (inDangerX && inDangerY) {
-        if (gs.linkY <= ms.y + 14 && ms.y >= 36) return ['up'];
-        if (ms.y <= 82) return ['down'];
+        if (gs.mapRoom === 0x80 && gs.linkY > ms.y + 8) {
+          const escapeX = gs.linkX >= ms.x ? 'right' : 'left';
+          if (isWalkablePx(gs.linkX + (escapeX === 'right' ? 10 : -10), gs.linkY)) return charge([escapeX]);
+        }
+        if (Math.abs(swordDx) >= 19 && isWalkablePx(gs.linkX + Math.sign(swordDx) * 10, gs.linkY)) {
+          return charge([swordDx > 0 ? 'right' : 'left']);
+        }
+        if (gs.linkY <= ms.y + 14 && ms.y >= 36) return charge(['up']);
+        if (ms.y <= 82) return charge(['down']);
         const horiz = gs.linkX >= ms.x + sx ? 'right' : 'left';
-        return gs.linkY > ms.y + 20 ? [horiz, 'up'] : [horiz];
+        return charge(gs.linkY > ms.y + 20 ? [horiz, 'up'] : [horiz]);
       }
       if (dist < 22) {
-        return [gs.linkY <= ms.y ? 'up' : 'down'];
+        return charge([gs.linkY <= ms.y ? 'up' : 'down']);
       }
-      return [];
+      if (gs.linkY > ms.y + 7) return charge(flank());
+      return charge([]);
     }
 
     // Intro / fleeing (states 0..3, >= 12)
     if (ms.state <= 3 || ms.state >= 12) {
-      return fleeFromPoint(bot, gs, ms.x, ms.y, 44);
+      const move = fleeFromPoint(bot, gs, ms.x, ms.y, 44);
+      return ms.state <= 3 ? charge(move) : move;
     }
 
     // Crouch (state 7): position 32..42px away biased toward room center for escape room
     if (ms.state === 7) {
-      return holdMidRange(true);
+      return charge(holdMidRange(true));
     }
 
     // Rule B (03:6c9c): mid-leap (state 8) airborne hitbox is Z-shifted to (ms.x, ms.y - ms.z)
@@ -581,8 +639,8 @@
         return bestBtns || fleeFromPoint(bot, gs, hitX, hitY, 36);
       };
 
-      if (d0 < 30 || d1 < 26) {
-        return bestReflexStep();
+      if (d0 < 30 || d1 < 26 || (gs.mapRoom === 0x80 && Math.hypot(gs.linkX - p2x, gs.linkY - p2y) < 30)) {
+        return charge(bestReflexStep());
       }
 
       let bestTile = null;
@@ -609,37 +667,24 @@
         }
       }
       if (bestTile) {
-        if (gs.linkTx === bestTile[0] && gs.linkTy === bestTile[1]) return [];
+        if (gs.linkTx === bestTile[0] && gs.linkTy === bestTile[1]) return charge([]);
         const nav = safeNav(bot, gs, bestTile[0], bestTile[1], { avoidEntities: false, noSlash: true });
         if (d0 < 36 && nav.length) {
           const stepX = gs.linkX + (nav.includes('right') ? 8 : nav.includes('left') ? -8 : 0);
           const stepY = gs.linkY + (nav.includes('down') ? 8 : nav.includes('up') ? -8 : 0);
           if (Math.hypot(stepX - hitX, stepY - hitY) < d0) {
-            return bestReflexStep();
+            return charge(bestReflexStep());
           }
         }
-        return nav;
+        return charge(nav);
       }
-      return bestReflexStep();
+      return charge(bestReflexStep());
     }
 
-    // Standing chase/walk (state 4 or 5): slash only in true hit range to collapse into state 9
-    const swordBtn = bot._itemButton(gs, ITEM.SWORD) || 'a';
-    const inSwordRange =
-      (Math.abs(dx) <= 16 && Math.abs(dy) <= 8) ||
-      (Math.abs(dy) <= 12 && Math.abs(dx) <= 8) ||
-      dist <= 13;
-    if (inSwordRange) {
-      const face = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-      const p = bot._pulse(swordBtn, 3, 8);
-      const hold = p || (activePulse === swordBtn ? activePulse : null);
-      return hold ? [face, hold] : [face];
-    }
-    if (ms.y < 44) {
-      const flankX = gs.linkX <= ms.x ? Math.max(24, ms.x - 12) : Math.min(136, ms.x + 12);
-      return moveDirectToward(flankX, ms.y);
-    }
-    return moveDirectToward(ms.x, ms.y - 10);
+    // Standing chase: close from the side when the north wall limits the approach.
+    if (dist <= 21) return charge([]);
+    if (ms.y < 44 || gs.linkY > ms.y + 7) return charge(flank());
+    return charge(moveDirectToward(ms.x, ms.y - 10));
   }
 
   function fightGohma(bot, gs, activePulse) {
@@ -712,27 +757,6 @@
     if (eq) return eq;
     if (gs.entities.some((e) => e.type === HOOKSHOT_PROJ)) return [];
 
-    const slither = eels.find((e) => e.role === 2);
-    if (slither) {
-      // Orbit away from slithering eel around the center pit (x=4..5, y=3..4)
-      const safeSpots = [
-        [1, 1],
-        [8, 1],
-        [1, 6],
-        [8, 6],
-      ];
-      let best = safeSpots[0];
-      let bestDist = -1;
-      for (const [sx, sy] of safeSpots) {
-        const d = Math.hypot(sx * 16 + 8 - slither.x, sy * 16 + 16 - slither.y);
-        if (d > bestDist) {
-          bestDist = d;
-          best = [sx, sy];
-        }
-      }
-      return safeNav(bot, gs, best[0], best[1], { avoidEntities: false, noSlash: true });
-    }
-
     const head = eels.find((e) => e.role === 1);
     if (head) {
       if (head.state === 2) {
@@ -758,34 +782,37 @@
         const sty = Math.max(1, Math.min(6, Math.floor(Math.max(0, standY - 8) / 16)));
         return safeNav(bot, gs, stx, sty, { avoidEntities: false, noSlash: true });
       }
-      if (head.state === 1) {
+      if (head.state === 1 && head.x < 80) {
         const desiredX = head.x;
-        const desiredY = head.facing === 0 ? 52 : 76;
+        const desiredY = head.facing === 0 ? 49 : 89;
         const faceDir = head.facing === 0 ? 'up' : 'down';
-        if (Math.abs(gs.linkX - desiredX) <= 5 && Math.abs(gs.linkY - desiredY) <= 10) {
+        if (Math.abs(gs.linkX - desiredX) <= 1 && Math.abs(gs.linkY - desiredY) <= 4) {
+          if (gs.linkDir !== (head.facing === 0 ? 2 : 3)) return [faceDir];
           const hookBtn = bot._itemButton(gs, ITEM.HOOKSHOT) || 'b';
           const p = bot._pulse(hookBtn, 4, 22);
           const hold = p || (activePulse === hookBtn ? activePulse : null);
-          return hold ? [faceDir, hold] : [faceDir];
+          return hold ? [hold] : [];
         }
         const btns = [];
-        if (Math.abs(gs.linkX - desiredX) > 4) btns.push(gs.linkX < desiredX ? 'right' : 'left');
-        if (Math.abs(gs.linkY - desiredY) > 4) btns.push(gs.linkY < desiredY ? 'down' : 'up');
-        if (btns.length) return btns;
-        return [faceDir];
+        if (Math.abs(gs.linkX - desiredX) > 1) btns.push(gs.linkX < desiredX ? 'right' : 'left');
+        if (Math.abs(gs.linkY - desiredY) > 3) btns.push(gs.linkY < desiredY ? 'down' : 'up');
+        return btns;
       }
     }
 
-    // Wait aligned with the left holes (x=48, y=64), clear of central pit and whip tail
-    const waitTx = 2;
-    const waitTy = 3;
-    return safeNav(bot, gs, waitTx, waitTy, { avoidEntities: false, noSlash: true });
+    // The tail circles the middle of the room. Keep to the left wall between attacks.
+    if (gs.linkX > 22) return ['left'];
+    if (gs.linkY < 65) return ['down'];
+    if (gs.linkY > 77) return ['up'];
+    return [];
   }
 
   function handle2DTunnel(bot, gs, activePulse) {
     const r = gs.mapRoom;
-    const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
-    if (eq) return eq;
+    if (r === 0xa9 || r === 0xa8) {
+      const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
+      if (eq) return eq;
+    }
     const featherBtn = bot._itemButton(gs, ITEM.ROCS_FEATHER) || 'b';
     const jumpWith = (dir, holdFrames, cooldownFrames) => {
       const p = bot._pulse(featherBtn, holdFrames || 10, cooldownFrames || 14);
@@ -916,28 +943,49 @@
       return ['right'];
     }
 
+    const swimHorizontal = (dir) => {
+      const sword = bot._itemButton(gs, ITEM.SWORD);
+      const blooper = gs.entities.find((e) => e.type === 0xa9 &&
+        Math.abs(e.x - gs.linkX) <= 27 && Math.abs(e.y - gs.linkY) <= 19);
+      if (sword && blooper && (activePulse === sword || bot._pulse(sword, 3, 10))) {
+        const dx = blooper.x - gs.linkX;
+        const dy = blooper.y - gs.linkY;
+        const face = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+        return [face, sword];
+      }
+      return [dir];
+    };
+
     // 0xa3 <-> 0xa2 <-> 0x86 (underwater Nightmare Key)
     if (r === 0xa3) {
       if (!hasBossKey) {
-        if (gs.linkY < 92) return ['down'];
-        return ['left'];
+        if (gs.linkY < 92) return [gs.linkX < 104 ? 'right' : 'down'];
+        return swimHorizontal('left');
       }
-      if (gs.linkX < 104) return ['right'];
+      if (gs.linkX < 104 && gs.linkY > 26) return swimHorizontal('right');
+      if (gs.linkY > 26) return ['up'];
+      if (gs.linkX > 72) return ['left'];
       return ['up'];
     }
     if (r === 0xa2) {
       if (!hasBossKey) {
-        if (gs.linkX > 28) return ['left'];
+        if (gs.linkX > 24) return swimHorizontal('left');
         return ['up'];
       }
       if (gs.linkX < 30 && gs.linkY < 92) return ['down'];
-      return ['right'];
+      return swimHorizontal('right');
     }
 
     // 0xa5 -> 0xa4 -> 0x8c (Boss path 2D tunnel)
     if (r === 0xa5) {
       if (gs.linkX >= 124 && gs.linkY < 92) return ['down'];
       if (gs.linkY < 88) return ['down'];
+      if (gs.linkX <= 34) {
+        const eq = equipPair(bot, gs, ITEM.ROCS_FEATHER, ITEM.HOOKSHOT);
+        if (eq) return eq;
+        const feather = bot._itemButton(gs, ITEM.ROCS_FEATHER);
+        if (gs.linkY >= 110 && (activePulse === feather || bot._pulse(feather, 4, 20))) return ['left', feather];
+      }
       return ['left'];
     }
     if (r === 0xa4) {
@@ -966,8 +1014,54 @@
     return [];
   }
 
+  function crossHub91(bot, gs, phase) {
+    const movable = gs.tiles[4 * 10 + 4] === 0xa7;
+    const moving = gs.entities.some((e) => e.type === 0x06);
+    if (moving) return [];
+    if (phase === 'STALFOS2') {
+      if (bot._d5HubEntry === 0x96) {
+        if (gs.linkY >= 105) return [gs.linkX < 70 ? 'right' : 'up'];
+        if (movable) return bot._pushBlockFrom(gs, 4, 5, 'up');
+        return bot._exitDungeonDoor(gs, 'west', { preferredLane: 3 });
+      }
+      if (bot._d5HubEntry === 0x90) {
+        if (movable) return bot._pushBlockFrom(gs, 3, 4, 'right');
+        if (doorShut(bot, gs, 9, 4)) return safeNav(bot, gs, 5, 2);
+        return bot._exitDungeonDoor(gs, 'north', { preferredLane: 4 });
+      }
+      if (gs.linkY < 48) return ['down'];
+      if (doorShut(bot, gs, 9, 4)) return safeNav(bot, gs, 5, 2);
+      if (movable) return bot._pushBlockFrom(gs, 4, 3, 'down');
+      return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'east', { preferredLane: 4 }));
+    }
+    if (phase === 'STALFOS3') {
+      if (bot._d5HubEntry === 0x92) {
+        if (movable) return bot._pushBlockFrom(gs, 5, 4, 'left');
+        return bot._exitDungeonDoor(gs, 'north', { preferredLane: 4 });
+      }
+      if (movable) return bot._pushBlockFrom(gs, 4, 3, 'down');
+      return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 3 }));
+    }
+    if (phase === 'KEY2') {
+      if (bot._d5HubEntry === 0x96) {
+        if (gs.linkY >= 105) return [gs.linkX < 70 ? 'right' : 'up'];
+        if (movable) return bot._pushBlockFrom(gs, 4, 5, 'up');
+        return bot._exitDungeonDoor(gs, 'west', { preferredLane: 3 });
+      }
+      if (movable) return bot._pushBlockFrom(gs, 3, 4, 'right');
+      return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 4 }));
+    }
+    if (movable && bot._d5HubEntry === 0x90) return bot._pushBlockFrom(gs, 3, 4, 'right');
+    return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 3 }));
+  }
+
   function d5Handler(bot, gs, activePulse) {
     const r = gs.mapRoom;
+    if (r !== 0x9c) bot._d5MaskRoomEntered = false;
+    if (r !== 0x90) bot._d5TrapStep = 0;
+    if (r === 0x96 || r === 0x90 || r === 0x8e || r === 0x92) {
+      bot._d5HubEntry = r;
+    }
     const hasHookshot = bot._hasItem(gs, ITEM.HOOKSHOT);
     if (hasHookshot) {
       bot._recordMilestone('M17_HOOKSHOT', 'Gancho obtenido (D5)', gs);
@@ -1035,6 +1129,12 @@
         }
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 3 }));
       }
+      if (hasHookshot) {
+        const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
+        if (eq) return eq;
+        const move = bot._exitDungeonDoor(gs, 'north', { preferredLane: 4 });
+        return jumpPastEnemies(bot, gs, move);
+      }
       // Go north through locked/unlocked door 0xec@(4,0) to 0x9d
       return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 4 }));
     }
@@ -1099,7 +1199,12 @@
         return safeNav(bot, gs, 8, 6, { avoidEntities: false, allowGoalSolid: true });
       }
       // Return to stairs (8,6) -> 0xa8 -> 0xa9 -> 0x9e
-      return safeNav(bot, gs, 8, 6, { avoidEntities: true, noSlash: false, allowGoalSolid: true });
+      if (hasHookshot) {
+        const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
+        if (eq) return eq;
+      }
+      const move = safeNav(bot, gs, 8, 6, { avoidEntities: true, noSlash: false, allowGoalSolid: true });
+      return hasHookshot && gs.linkX < 125 ? jumpPastEnemies(bot, gs, move) : move;
     }
 
     // 0x80: Master Stalfos #4 -> Hookshot
@@ -1117,9 +1222,20 @@
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 4 }));
       }
       if (phase === 'KEY3' || phase === 'GOHMA' || phase === 'BOSS') {
-        return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 3 }));
+        const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
+        if (eq) return eq;
+        const move = bot._exitDungeonDoor(gs, 'west', { preferredLane: 3 });
+        return jumpPastEnemies(bot, gs, bot._handleStallRecovery(gs, move));
       }
       // North to 0x9a (via col 5 clear of crystals)
+      if (hasHookshot) {
+        const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
+        if (eq) return eq;
+        const move = gs.linkTy >= 3 && gs.linkTx < 5
+          ? safeNav(bot, gs, 5, 2, { avoidEntities: true, noSlash: false })
+          : bot._exitDungeonDoor(gs, 'north', { preferredLane: 4 });
+        return jumpPastEnemies(bot, gs, move);
+      }
       if (gs.linkTy >= 3 && gs.linkTx < 5) {
         return safeNav(bot, gs, 5, 2, { avoidEntities: true, noSlash: false });
       }
@@ -1129,12 +1245,19 @@
     // 0x9a: combat room -> north to 0x95 or south to 0x9d
     if (r === 0x9a) {
       if (phase === 'HOOKSHOT' || phase === 'KEY3' || phase === 'GOHMA' || phase === 'BOSS') {
-        return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 4 }));
+        const move = bot._exitDungeonDoor(gs, 'south', { preferredLane: 4 });
+        if (hasHookshot) {
+          const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
+          if (eq) return eq;
+          return jumpPastEnemies(bot, gs, move);
+        }
+        return bot._handleStallRecovery(gs, move);
       }
       if (doorShut(bot, gs, 4, 0)) {
         const fight = combatClearD5(bot, gs, new Set([ENTITY.STALFOS_AGG, ENTITY.STALFOS_EV]), hasHookshot, activePulse);
         if (fight) return fight;
       }
+      if (hasHookshot) return jumpPastEnemies(bot, gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 4 }));
       return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 4 }));
     }
 
@@ -1152,7 +1275,11 @@
 
     // 0x96: bomb/heart pot refill room + hub between 0x95 (west) and 0x91 (north)
     if (r === 0x96) {
-      if (phase === 'STALFOS2' && gs.bombCount < 11) {
+      if ((phase === 'KEY2' || phase === 'GOHMA') && gs.health <= 40) {
+        const farm = farmBombsIn96(bot, gs, 0, activePulse);
+        if (farm) return farm;
+      }
+      if (phase === 'STALFOS2' && (gs.bombCount < 11 || gs.health < 48 || gs.carrying > 0)) {
         const farm = farmBombsIn96(bot, gs, 11, activePulse);
         if (farm) return farm;
       }
@@ -1168,21 +1295,18 @@
       return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 3 }));
     }
 
-    // 0x91: pushblock room (0xa7@(4,4) pushed UP opens east door to 0x92)
     if (r === 0x91) {
-      if (phase === 'STALFOS2') {
-        if (doorShut(bot, gs, 9, 4) && gs.tiles[4 * 10 + 4] === 0xa7) {
-          return bot._pushBlockFrom(gs, 4, 5, 'up');
-        }
-        return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'east', { preferredLane: 4 }));
+      const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
+      if (eq) return eq;
+      const move = crossHub91(bot, gs, phase);
+      const nearSpark = gs.entities.some((e) =>
+        (e.type === SPARK || e.type === SPARK_2) && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 23
+      );
+      const atDoor = gs.linkX < 20 || gs.linkX > 140 || gs.linkY < 27 || gs.linkY > 115;
+      if (gs.linkZ === 0 && nearSpark && !atDoor) {
+        return [...move, bot._itemButton(gs, ITEM.ROCS_FEATHER)];
       }
-      if (phase === 'STALFOS3') {
-        return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 3 }));
-      }
-      if (phase === 'KEY2') {
-        return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 4 }));
-      }
-      return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 3 }));
+      return move;
     }
 
     // 0x92: Master Stalfos #2
@@ -1197,7 +1321,35 @@
     // 0x90: west-east/north corridor
     if (r === 0x90) {
       if (phase === 'STALFOS3') {
-        return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 1 }));
+        const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
+        if (eq) return eq;
+        if (gs.linkX > 132) return ['left'];
+        if (gs.linkY >= 107 && !bot._d5TrapStep) bot._d5TrapStep = 1;
+        if (gs.linkX <= 28 && bot._d5TrapStep === 1) bot._d5TrapStep = 2;
+        if (bot._d5TrapStep === 2 && gs.linkY <= 36 && Math.abs(gs.linkX - 40) > 2) {
+          return [gs.linkX < 40 ? 'right' : 'left'];
+        }
+        const move = bot._d5TrapStep === 2 ? ['up'] : bot._d5TrapStep === 1 ? ['left'] : ['down'];
+        const close = gs.entities.some((e) => Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 26);
+        if (close && gs.linkZ === 0 && gs.linkY > 26) return [...move, bot._itemButton(gs, ITEM.ROCS_FEATHER)];
+        return move;
+      }
+      if (phase === 'GOHMA') {
+        const eq = equipPair(bot, gs, ITEM.ROCS_FEATHER, ITEM.HOOKSHOT);
+        if (eq) return eq;
+        const feather = bot._itemButton(gs, ITEM.ROCS_FEATHER);
+        if (gs.linkY < 24 && gs.linkX < 100) return ['down'];
+        if (gs.linkX < 100) {
+          if (gs.linkY > 26 && gs.linkZ === 0) return ['up'];
+          return gs.linkZ === 0 ? ['right', feather] : ['right'];
+        }
+        if (gs.linkY < 73 && gs.linkX < 121) {
+          if (gs.linkY <= 38 && gs.linkZ === 0) return ['down', feather];
+          return ['down'];
+        }
+        if (gs.linkY > 79 && gs.linkX < 142) return ['up'];
+        if (gs.linkX >= 117 && gs.linkX < 125 && gs.linkZ === 0) return ['right', feather];
+        return ['right'];
       }
       return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'east', { preferredLane: 3 }));
     }
@@ -1220,7 +1372,27 @@
 
     // 0x87: 3× 0x9b (door north to 0x84, east to 0x88, south to 0x8d)
     if (r === 0x87) {
+      if (gs.carrying > 0) return liftPot(bot, gs, 5, 3, 'left');
+      if (phase === 'BOSS_KEY' && gs.health <= 44) {
+        const heal = findHealPickup(bot, gs);
+        if (heal) return walkToEntity(bot, gs, heal);
+        if (gs.linkX >= 99 && gs.entities.some((e) => e.type === ENTITY.HEART && e.x === 136)) {
+          return liftPot(bot, gs, 8, 2);
+        }
+        if (gs.linkX <= 65 && gs.entities.some((e) => e.type === ENTITY.HEART && e.x === 24)) {
+          return liftPot(bot, gs, 2, 6, 'left');
+        }
+      }
+      if (gs.tiles[3 * 10 + 3] === 0xa7 && gs.linkX >= 65 && gs.linkY < 83) {
+        if (gs.tiles[3 * 10 + 4] === 0x20) return liftPot(bot, gs, 5, 3, 'left');
+        return bot._pushBlockFrom(gs, 4, 3, 'left');
+      }
       if (phase === 'STALFOS3') {
+        const heal = findHealPickup(bot, gs);
+        if (heal) return walkToEntity(bot, gs, heal);
+        if (gs.health <= 40 && gs.entities.some((e) => e.type === ENTITY.HEART && e.x === 24)) {
+          return liftPot(bot, gs, 2, 6, 'left');
+        }
         if (doorShut(bot, gs, 4, 0)) {
           const ev = evadeHazard(bot, gs, new Set([SPARK, SPARK_2]), 24);
           if (ev) return ev;
@@ -1245,6 +1417,9 @@
             );
           }
         }
+        if (gs.health <= 40 && gs.entities.some((e) => e.type === ENTITY.HEART && e.x === 136)) {
+          return liftPot(bot, gs, 8, 2);
+        }
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 4 }));
       }
       return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 1 }));
@@ -1262,45 +1437,86 @@
     // 0x9c: 2× Iron Mask (west to 0x9d -> east door, north to 0x99)
     if (r === 0x9c) {
       if (phase === 'KEY3' || phase === 'GOHMA' || phase === 'BOSS') {
+        const eq = equipPair(bot, gs, ITEM.ROCS_FEATHER, ITEM.HOOKSHOT);
+        if (eq) return eq;
+        const feather = bot._itemButton(gs, ITEM.ROCS_FEATHER);
+        if (!bot._d5MaskRoomEntered && gs.linkX >= 112) {
+          const dir = gs.linkX <= 131 && gs.linkY > 66 ? 'up' : 'left';
+          const nearTrap = gs.entities.some((e) => e.type === 0x27 && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 25);
+          if (nearTrap && gs.linkZ === 0) return [dir, feather];
+          return [dir];
+        }
+        bot._d5MaskRoomEntered = true;
         if (doorShut(bot, gs, 4, 0)) {
           const fight = combatClearD5(bot, gs, new Set([IRON_MASK]), hasHookshot, activePulse);
-          if (fight) return fight;
+          if (fight) {
+            const dodge = evadeHazard(bot, gs, new Set([0x27]), 24);
+            if (dodge && gs.linkZ === 0 && gs.linkBlocked === 0) {
+              return [...dodge, feather];
+            }
+            return fight;
+          }
         }
-        return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 4 }));
+        if (gs.linkY > 52) return safeNav(bot, gs, 4, 2, { avoidEntities: false, noSlash: true });
+        if (Math.abs(gs.linkX - 80) > 2) return [gs.linkX < 80 ? 'right' : 'left'];
+        if (gs.linkY >= 33 && gs.linkY <= 47 && gs.linkZ === 0) return ['up', feather];
+        return ['up'];
       }
-      return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'east', { preferredLane: 3 }));
+      const eq = equipPair(bot, gs, ITEM.ROCS_FEATHER, ITEM.HOOKSHOT);
+      if (eq) return eq;
+      const feather = bot._itemButton(gs, ITEM.ROCS_FEATHER);
+      let move = ['right'];
+      if (gs.linkX < 119 && gs.linkY < 48) move = ['down'];
+      if (gs.linkX >= 119 && gs.linkY < 66) move = ['down'];
+      const trap = gs.entities.some((e) => e.type === 0x27 && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 23);
+      if (trap && gs.linkZ === 0 && gs.linkX < 144) return [...move, feather];
+      return move;
     }
 
     // 0x99: junction (west to 0x98, south to 0x9c, north to 0x94 via Hookshot bridge at x=8)
     if (r === 0x99) {
-      if (phase === 'KEY3') {
+      const fairy = gs.entities.find((e) => e.type === ENTITY.FAIRY);
+      const needFairy = gs.carrying > 0 || (fairy && gs.health <= 40);
+      if (phase === 'KEY3' && !needFairy) {
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 3 }));
       }
-      if (phase === 'GOHMA' || phase === 'BOSS') {
-        // Bridge tile at (8,2..4) created when Hookshot latches 0x9e@(8,1)
+      if (phase === 'GOHMA' || phase === 'BOSS' || phase === 'KEY3') {
         const bridgeDone = gs.tiles[2 * 10 + 8] === 0x9d || gs.tiles[3 * 10 + 8] === 0x9d || gs.tiles[4 * 10 + 8] === 0x9d;
-        if (!bridgeDone && gs.linkTy >= 5) {
-          return hookshotFrom(bot, gs, 8, 6, 'up', activePulse);
+        if (!bridgeDone) {
+          const eq = equipPair(bot, gs, ITEM.ROCS_FEATHER, ITEM.HOOKSHOT);
+          if (eq) return eq;
+          let move = hookshotFrom(bot, gs, 8, 6, 'up', activePulse, { otherItem: ITEM.ROCS_FEATHER });
+          if (gs.linkX < 55 && gs.linkY < 106) move = ['right'];
+          else if (gs.linkX < 125 && gs.linkY < 104) move = ['down'];
+          const hazard = gs.entities.some((e) => (e.type === FIREBALL || e.type === ENTITY.ZOL) &&
+            Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 23);
+          if (hazard && gs.linkZ === 0 && !move.includes('b')) return [...move, bot._itemButton(gs, ITEM.ROCS_FEATHER)];
+          return move;
+        }
+        if (gs.carrying > 0 || (fairy && gs.health <= 40 && gs.tiles[3 * 10 + 7] === 0x20)) {
+          return liftPot(bot, gs, 8, 3, 'left');
+        }
+        if (fairy && gs.health <= 40 && gs.linkTy <= 4) {
+          if (gs.linkX < 134) return ['right'];
+          if (gs.linkY < fairy.y - 2) return ['down'];
+          if (gs.linkY > fairy.y + 2) return ['up'];
+          return [];
         }
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'north', { preferredLane: 8, minLane: 6 }));
       }
       return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south', { preferredLane: 4 }));
     }
 
-    // 0x98: pit jump corridor with Feather (west to 0x97, east to 0x99)
+    // 0x98: the two blocks at the ends of the pit corridor are Hookshot anchors.
     if (r === 0x98) {
-      const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
-      if (eq) return eq;
-      if (phase === 'KEY3') {
-        return bot._handleStallRecovery(
-          gs,
-          bot._exitDungeonDoor(gs, 'west', { preferredLane: 2, allowPitJump: true })
-        );
+      const west = phase === 'KEY3';
+      if ((west && gs.linkX <= 42) || (!west && gs.linkX >= 135)) {
+        if (west && gs.linkY > 50) return ['up'];
+        if (!west && gs.linkY < 76) return ['down'];
+        return [west ? 'left' : 'right'];
       }
-      return bot._handleStallRecovery(
-        gs,
-        bot._exitDungeonDoor(gs, 'east', { preferredLane: 4, allowPitJump: true })
-      );
+      return west ? hookshotFrom(bot, gs, 8, 4, 'left', activePulse)
+        : hookshotFrom(bot, gs, 2, 3, 'right', activePulse);
     }
 
     // 0x97: Key #3 chest across pit -> Hookshot west from (9,2) to chest (3,2)
@@ -1316,7 +1532,23 @@
 
     // 0x8e: Hookshot across pits to 0x8f (Key #2), then north to 0x88
     if (r === 0x8e) {
+      if (phase === 'STALFOS2') {
+        return bot._exitDungeonDoor(gs, 'south', { preferredLane: 3 });
+      }
+      if (phase === 'STALFOS3') {
+        const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
+        if (eq) return eq;
+        if (gs.linkY >= 123 && gs.linkZ === 0) return ['up', bot._itemButton(gs, ITEM.ROCS_FEATHER)];
+        if (gs.linkY >= 90) return ['up'];
+        return bot._exitDungeonDoor(gs, 'north', { preferredLane: 4, minLane: 4, maxLane: 5 });
+      }
       if (!gotKey2) {
+        if (gs.linkTy >= 6 && gs.linkX >= 54 && gs.linkX <= 94) {
+          const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
+          if (eq) return eq;
+          if (gs.linkY >= 123 && gs.linkZ === 0) return ['up', bot._itemButton(gs, ITEM.ROCS_FEATHER)];
+          return ['up'];
+        }
         if (gs.linkTx <= 5) {
           return hookshotFrom(bot, gs, 2, 6, 'right', activePulse);
         }

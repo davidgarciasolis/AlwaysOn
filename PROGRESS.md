@@ -105,7 +105,24 @@ Todas las verificaciones oficiales sobre la misma revisión final alcanzaron `M1
 - Lecturas de solo lectura añadidas en `gbc-bot.js` (`D5_ROOM_STATUS` `0xd980`, `HAS_INSTRUMENT5` `0xdb69`, `GHOST_FOLLOWING` `0xdb79`, `GHOST_VISITED_HOUSE` `0xdb7a`, `ENT_Z` `0xc310`, `ENT_FACING` `0xc380`, `ENT_MASK` `0xc2c0`, `ENT_IMMUNE` `0xc350`, `ENT_COUNTER` `0xc3d0`, `ENT_TIMER` `0xc2e0`, `ENT_INVULN` `0xc420`, `SLIME_EEL_HITS` `0xd204`, `LINK_DIVING` `0xff9c`, y campos `facing`/`z`/`vx`/`vy` para `0x5f`).
 - Corrección aplicada en `0x88` (puente Gancho en columna `8`: `(8,7)` hacia `0x9e@(8,2)`, comprobando `gs.tiles[3..5*10+8] === 0x9d`).
 - `fightMasterStalfos` actualizado con las hitboxes exactas de ROM (`07:70f3` banda horizontal de la espada en `state=6` y `03:6c9c` colisión aérea desplazada por `Z` en `state=8`).
-- Última prueba `tmp-d5-95 → M17_HOOKSHOT` (`/tmp/d5-hs-run2.log`, `25,000 f`): **`0` muertes** durante toda la prueba (`hp=28`, cero daño tras `f=906`), confirmando que la esquiva basada en la ROM funciona. Terminó con `exit 1` por bucle de espadazos a `dy=-16` sin alcanzar a `0x5f@(136..138,30)`. Ya se aplicó en disco el ajuste de `inSwordRange` (`dist <= 13` / `|dy| <= 12` / `|dx| <= 16 && |dy| <= 8`) y flanqueo horizontal cuando `ms.y < 44`, **pendiente de ejecutar**.
+- La prueba inicial del flanqueo derrotó al primer Master Stalfos y terminó con una muerte en `0x96`. Allí los suministros existen como entidades debajo de las vasijas. El bot ahora despeja a los Zols, levanta las vasijas con el Brazalete y recoge los suministros. En la prueba desde `tmp-d5-96-continuo`, recuperó 8 PV y salió con 8 bombas.
+- El ataque giratorio y el flanqueo permitieron pasar el primer combate desde `m17` y llegar a `0x96` con **exit `0`**, **8 656 fotogramas**, **0 muertes**, **32/56 PV**, **6 bombas** y **27/27 hitos**. Checkpoint temporal `tmp-d5-96-continuo`.
+- Desde ese checkpoint se verificó la llegada a `0x87` por `0x92 → 0x91 → 0x8e → 0x91 → 0x90 → 0x8d → 0x87` con **exit `0`**, **14 681 fotogramas**, **0 muertes**, **24/56 PV** y **6 bombas**. Esa entrada sur deja a Link al otro lado de la división de la sala. La ruta principal entra por el este mediante `0x8e → 0x88 → 0x87`. Cruza el foso de `0x8e` con la Pluma de Roc, levanta la vasija central de `0x87` y empuja el bloque hacia el oeste. La llegada a `0x84` desde `tmp-d5-96-continuo` se verificó con **exit `0`**, **15 326 fotogramas**, **0 muertes**, **44/56 PV** y **6 bombas**, guardada en `tmp-d5-84`. [Guía de la edición DX](https://en.01nintendo.com/zelda/zelda4/links-awakening-catfishs-maw/)
+- **`M17_HOOKSHOT` verificado** con exit `0` y 0 muertes. Desde `tmp-d5-80`, **3 444 fotogramas**, **28/56 PV**, **3 bombas**, **28/28 hitos**, checkpoint `tmp-d5-hs`. Desde `m17`, **26 234 fotogramas**, **28/56 PV**, **3 bombas**, **28/28 hitos**, checkpoint `tmp-d5-hs-m17`.
+- Desde `tmp-d5-9c`, el runner llegó a `0xa3` con exit `0`, **6 392 fotogramas**, 0 muertes y **2 llaves pequeñas**. En `0x9c`, dos impactos del Gancho por Iron Mask evitan cambiar de arma junto a las trampas. En `0x98`, el Gancho cruza los tres fosos por la fila 4 hacia el oeste y por la fila 3 hacia el este. La salida oeste está en la fila 2.
+- Prueba preliminar de Chromium con `node /tmp/always-browser.cjs`. En el sandbox el puerto local `127.0.0.1:8765` devolvió `EPERM`. El mismo comando fuera del sandbox dio **exit `0`**, HTTP `200` en los diez scripts, `botReady: true` y `errors: []`. Queda pendiente repetirlo sobre la revisión de cierre.
+
+### Cierre parcial de D5 y exploración de D6
+
+| Prueba | Fotogramas | Resultado |
+| --- | ---: | --- |
+| `tmp-d5-hs → M17_D5_CLEAR`, revisión anterior a los últimos ajustes | 28 090 | Código `0`, cero muertes, 29/29 hitos, 64/64 PV |
+| `tmp-d5-85 → M17_D5_CLEAR` | 5 158 | Código `0`, cero muertes, ocho golpes a Slime Eel, 64/64 PV |
+| `tmp-d5-hs → 4:a5` | 20 359 | Código `0`, cero muertes, Llave Pesadilla, Gohma ×2 vencidos, 48/56 PV |
+| `tmp-d5-a3 → 4:96` | 4 085 | Código `0`, cero muertes, Llave Pesadilla, 8/56 PV |
+| `tmp-d5-end → OW 0xbb`, controlador de exploración | 2 238 | Código `0`, cero muertes, 64/64 PV |
+
+El checkpoint local `tmp-d5-end` permite explorar D6. El cierre de D5 queda pendiente de la suite sobre una sola revisión. Los últimos ajustes conservan PV en los pasillos de regreso y retrasan el giro en `0x9c` hasta superar el bloque de la fila 4. Las pruebas más recientes quedaron registradas en `/tmp/always-d5-cierre-m17-v5.log` y `/tmp/always-d5-cierre-m16-v5.log`. D6 todavía no tiene un capítulo integrado.
 
 ## Checkpoints locales (ignorados por Git en `roms/.checkpoints/`)
 
@@ -132,7 +149,7 @@ Todas las verificaciones oficiales sobre la misma revisión final alcanzaron `M1
 - **Fase 3B (completa)**: `M10_D2_CLEAR` — `bot/d2-bottle-grotto.js` verificada en `m8`, `m7`, arranque en frío (`81,437 f`, `0` muertes) y Chromium headless.
 - **Fase 4 (completa)**: Fase 4A y 4B verificadas en `m12` (`35,570 f`), `m9` (`111,563 f`), arranque en frío (`188,930 f` / `3163.20 s`, `21/21` hitos, `0` muertes, `48/48` PV) y Chromium headless.
 - **Fase 5 (completa)**: Fase 5A y 5B verificadas en `m15` (`30,461 f`), `m13` (`96,820 f`), arranque en frío (`285,010 f` / `4771.84 s`, `24/24` hitos, `0` muertes, `56/56` PV, `bombs=9`, `rupees=23`) y Chromium headless (`botReady: true`, HTTP `200` en los 8 scripts, `errors: []`).
-- **Fase 6 (en progreso)**: Fase 6A (OW M16 → `m17`) verificada (`30,830 f`, `27/27` hitos, `0` muertes, `56/56` PV). Fase 6B (`bot/d5-catfishs-maw.js`) calibrando `0x95` Master Stalfos #1 (esquiva con `0` muertes durante `25,000 f`; ajuste de `inSwordRange`/flanqueo aplicado y pendiente de probar).
+- **Fase 6 (en progreso)**: Fase 6A (OW M16 → `m17`) verificada (`30,830 f`, `27/27` hitos, `0` muertes, `56/56` PV). Fase 6B (`bot/d5-catfishs-maw.js`) con `M17_HOOKSHOT` verificado desde `m17`. `M17_D5_CLEAR` sigue pendiente.
 - **Fases 7–9**: D6 (Santuario del Rostro) → D7 (Torre del Águila) → D8 (Roca Tortuga) → Huevo del Pez del Viento (`ENDING`).
 
 ## Comandos para reanudar verificación
@@ -160,8 +177,8 @@ node scripts/test-bot.js 180000 --from=m13 --target=M15_D4_CLEAR
 node scripts/test-bot.js 340000 --target=M15_D4_CLEAR --expect-milestones=24 --save-checkpoint=m16
 node /tmp/always-browser.cjs
 
-# Fase 6 (D5) — iteración rápida desde tmp-d5-95
-node scripts/test-bot.js 25000 --from=tmp-d5-95 --target=M17_HOOKSHOT --save-checkpoint=tmp-d5-hs
+# Fase 6 (D5) — verificación del Gancho e iteración desde ese checkpoint
+node scripts/test-bot.js 60000 --from=m17 --target=M17_HOOKSHOT --save-checkpoint=tmp-d5-hs-m17
 node scripts/test-bot.js 45000 --from=tmp-d5-hs --target=M17_D5_CLEAR --save-checkpoint=tmp-d5-end
 
 # Cierre completo de Fase 6 (cuando D5 pase, todas sobre la misma revisión final)
