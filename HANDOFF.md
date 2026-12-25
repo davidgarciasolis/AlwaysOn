@@ -17,16 +17,13 @@ Este documento permite que otra IA (o sesión nueva) retome el proyecto exactame
 
 ## 2. Estado al pausar
 
-- **Fases 1, 2, 3A, 3B y 4 (D1, D2 y D3) completas y verificadas** en arranque en frío (**188,930 f** / **3163.20 s**, **21/21 hitos**, **0 muertes**, **48/48 PV**, `bombs=1`, `rupees=27`).
-- **Fase 5A (OW M14–M15, `bot/ow-angler-tunnel.js`) completa y verificada** con **`0` muertes**:
-  - `m13 → M14_ANGLER_KEY` (`--save-checkpoint=m14`): **42,516 f** (`711.83 s`), **22/22 hitos**, `hp=24/48`, `rupees=20`, `0` muertes.
-  - `m13 → M15_ENTER_D4` (`--save-checkpoint=m15`): **63,096 f** (`1056.4 s` / `17m 36.4s`), **23/23 hitos**, entrada en `0x03:0x7a`, `link=(72,31)`, `hp=40/48`, `bombs=11`, `rupees=2`, `tradeItem=7`, `goldenLeaves=6`, `0` muertes.
-- **Fase 5B (D4 Túnel del Pescador, `bot/d4-anglers-tunnel.js`) en calibración** (`0` muertes hasta la entrada de `0x7b`):
-  - Segmento A verificado (`m15` → suelo de `0x77`, checkpoint temporal `roms/.checkpoints/tmp-d4-77b.state`, `sk=2`, `bombs=9`, `hp=20/48`, `0` muertes).
-  - Primera mitad del Segmento B verificada desde `tmp-d4-77b` (`0x77` y `0x78` despejadas, entrada a `0x7b` con `hp=24/48`, `sk=2`, `bombs=9`, `0` muertes).
-  - Parada actual diagnosticada en `0x7b` (`f=3616` desde `tmp-d4-77b`, ver diagnóstico exacto en la sección 3).
-- **Checkpoints clave en `roms/.checkpoints/` (ignorados por Git)**: `m6`, `m7`, `bw`, `m8`, `m9`, `m10-bananas`, `m10-trendy`, `m10-shop`, `m10-gear`, `m10-kanalet`, `m10-leaves`, `m12` (`0x02:0x52`, `bombs=9`, `20` hitos), `d3-46` (`0x02:0x46`, `hp=40`, `bombs=3`, `sk=1`), `m13` (`0x00:0xb5`, `48/48 PV`, `bombs=1`, `rupees=27`, `tradeItem=5`, `goldenLeaves=6`, `21` hitos), **`m14`** (`42,516 f`, `22` hitos, `hp=24/48`), **`m15`** (`0x03:0x7a`, `63,096 f`, `23` hitos, `hp=40/48`, `bombs=11`, `tradeItem=7`), y temporal **`tmp-d4-77b`** (suelo de `0x77` tras Segmento A de D4; borrar al cerrar Fase 5).
-- **Archivos activos de la app (`index.html`)**: `gbc-bot.js`, `bot/d1-tail-cave.js`, `bot/ow-bowwow.js`, `bot/d2-bottle-grotto.js`, `bot/ow-key-cavern.js`, `bot/d3-key-cavern.js`, `bot/ow-angler-tunnel.js`, `bot/d4-anglers-tunnel.js` (sintaxis `node -c` OK y smoke test en Chromium headless con HTTP `200` en los 8 scripts, `botReady: true`, `errors: []`).
+- **Fases 1, 2, 3A, 3B, 4 y 5 (D1, D2, D3 y D4) completas y verificadas** en arranque en frío (**285,010 f** / **4771.84 s** / `1h 19m 31.8s`, **24/24 hitos**, **0 muertes**, **56/56 PV**, `bombs=9`, `rupees=23`, `tradeItem=7`, `goldenLeaves=6`, `OW 0x2b`, `link=(85,58)`).
+- **Fase 5A (OW M14–M15, `bot/ow-angler-tunnel.js`) y Fase 5B (D4, `bot/d4-anglers-tunnel.js`) verificadas** sobre la misma revisión final con **`0` muertes** y **`56/56` PV**:
+  - `m15 → M15_D4_CLEAR` (`--save-checkpoint=m16`): **30,461 f** (`510.00 s`), **24/24 hitos**, `bombs=9`, `rupees=16`, `0` muertes.
+  - `m13 → M15_D4_CLEAR`: **96,820 f** (`1621.03 s`), **24/24 hitos**, `M14_ANGLER_KEY` (`f=45,664`, `hp=40`), `M15_ENTER_D4` (`f=64,692`, `hp=40`), `bombs=9`, `rupees=26`, `0` muertes.
+  - Arranque en frío (`f=0 → M15_D4_CLEAR`, `--expect-milestones=24 --save-checkpoint=m16`): **285,010 f** (`4771.84 s`), **24/24 hitos**, `M13_D3_CLEAR` (`f=190,840`, `hp=48`), `M14_ANGLER_KEY` (`f=230,776`, `0x1f:0xf8`, `hp=8`), `M15_ENTER_D4` (`f=252,017`, `0x03:0x7a`, `hp=40`), `M15_D4_CLEAR` (`f=285,010`, `0x00:0x2b`, `hp=56/56`, `bombs=9`, `rupees=23`), `0` muertes.
+- **Checkpoint activo para Fase 6**: `roms/.checkpoints/m16.state` (`84,257 B`, `OW 0x2b`, `link=(85,58)`, `56/56 PV`, `bombs=9`, `rupees=23`). Checkpoints temporales `tmp-d4-*` eliminados.
+- **Archivos activos de la app (`index.html`)**: `gbc-bot.js`, `bot/d1-tail-cave.js`, `bot/ow-bowwow.js`, `bot/d2-bottle-grotto.js`, `bot/ow-key-cavern.js`, `bot/d3-key-cavern.js`, `bot/ow-angler-tunnel.js`, `bot/d4-anglers-tunnel.js` (sintaxis `node -c` OK y smoke test en Chromium headless sobre la revisión final con HTTP `200` en los 8 scripts, `botReady: true`, `errors: []`).
 - **ADVERTENCIA**: **NUNCA** copiar `roms/.checkpoints/d3-draft/key-cavern-core.js` sobre `gbc-bot.js` (carece del fix de velocidad de Hinox y de las mejoras de Fase 4).
 - Consulta [PROGRESS.md](PROGRESS.md) para el detalle completo de verificaciones.
 
@@ -113,8 +110,8 @@ Este documento permite que otra IA (o sesión nueva) retome el proyecto exactame
   row 6: 1e 1f 76 77 78 79 .. ..
   row 7: 5e 5f .. 7a 7b .. .. ..
   ```
-- **5 Llaves Pequeñas y 5 cerraduras de D4**:
-  - Llaves: `0x71` cofre (`0x1a`), `0x65` cofre (`0x1a`), `0x7b` cofre `(4,4)` (`0x1a`), `0x69` (`ev=0x81`, cae como `0x30@(3,2)` en `0x7c`), `0x68` cofre (`0x1a`).
+- **Cinco Llaves Pequeñas y cinco cerraduras de D4**:
+  - Llaves: `0x71` cofre (`0x1a`), `0x65` cofre (`0x1a`), `0x7b` cofre `(4,4)` (`0x1a`), `0x68` cofre (`0x1a`) antes de Cue Ball y la de `0x69` (`ev=0x81`), que cae como `0x30` en `0x7c` y se recoge con las Aletas.
   - Cerraduras: `0x78↔0x79` (`(9,5)=33/34`, `phys=0x93`), `0x79↔0x75` (`(6,0)`), `0x6a` bloque llave (`(5,5)=0xde`), `0x69↔0x64` (`(4,0)`), `0x6e` bloque llave (`(2,2)=0xde`).
 - **Tiles, entidades y puzles verificados de D4**:
   - `0xdd` (`phys=0x30`, p. ej. `0x7b` y `0x0a:0xb7`): bloque agrietado que se rompe con **1 espadazo** (NO Brazalete).
@@ -126,26 +123,25 @@ Este documento permite que otra IA (o sesión nueva) retome el proyecto exactame
   - **Puzle de 5 losetas en `0x67` (`0x8b`, `Bank 0x36:6e36`, `file 0xdae36`)**: HRAM `$ffb9 & 3` elige uno de 4 patrones sobre las cinco losetas `0x8d` `(2,2),(7,2),(5,3),(2,4),(7,4)`. La entidad `0x8b` escribe dinámicamente las `(x,y)` de la loseta objetivo actual en su propia posición (`$c200+i`, `$c210+i`) al avanzar `$c3d0+i` de `0→4`; pisar otra `0x8d` reinicia a `0`. `solveFiveTilePuzzle0x67` ya implementa BFS nadando al `(x,y)` de `0x8b` y bloqueando las otras cuatro `0x8d`.
   - `0x65` (`0xff`, Pez Pescador, `file 0x15576`): jefe subacuático 2D (entrada por `0x66 (4,4)=0xbe → 0xef → 0xff`), punto débil en el señuelo/boca a su izquierda; al subir de vuelta a `0x66` abre el norte `(4,0)` hacia `0x62` (Arpa del Oleaje `0x39@(4,2)`).
   - Estado de salas D4 en `0xd960..0xd97f` (`gs.d4Status[room - 0x60]`): bit `0x10` = cofre/recompensa, bit `0x20` = evento/jefe (verificar en vivo en `0x69`, `0x67` y `0x66` durante la calibración).
-- **Diagnóstico exacto de la parada actual en `0x7b`**:
-  - Mapa en vivo de `0x7b` (`y=1..6`): el cofre `(4,4)=a0` está rodeado por `0xc0` a izquierda/derecha, `0xdd` al norte `(4..5,3)` y una fila completa de `0xdd` en `y=5` `(3..7,5)` + columna `(7,3..4)=0xdd`; `(3..6,2)` y `(4..7,6)` son agua profunda `0x0e`.
-  - Fix exacto pendiente en `bot/d4-anglers-tunnel.js`: desde `(7,2)` romper con Espada la secuencia `(7,3)→(7,4)→(7,5)→(6,5)→(5,5)→(4,5)` (y `(3,5)` si hace falta), abrir el cofre `(4,4)` desde `(4,5)` mirando `'up'` (Llave #3), y para cualquier `0x99` sobre agua profunda `0x0e`, navegar al tile transitable (`phys 0x00`/`0x05`) alcanzable más cercano a la entidad y atacar con Espada a `<= 28 px` (esto abre la puerta norte `(4,0)/(5,0)=35/36` hacia `0x78`).
+- **Corredor `0x7b`**. Entrar por `(7,2)`, romper `0xdd` hacia el sur y luego al oeste por la fila 5. Abrir el cofre en `(4,4)` desde `(4,5)` y rematar los Tektites desde suelo accesible.
+- **Desvío antes de Cue Ball**. Tras despejar `0x69`, pasar por `0x6f → 0x74 → 0x73 → 0x72 → 0x6d → 0x67 → 0x68` y volver con la cuarta llave. La recompensa sumergida de `0x7c` se recupera después de las Aletas. [Guía de la edición original](https://www.zeldaspalace.com/linksawakening/soluce.php?p=8)
+- **Cruces y combates**. Cue Ball se puede esperar en el carril sur, saltar sobre su carrera y atacar por detrás. En `0x61`, tirar de la palanca con el Brazalete antes de cruzar al oeste. Tras montar el Thwomp en `0x1e`, saltar hacia la escalera izquierda. En el regreso de `0xff`, subir por la escalera corta de `0xef`, saltar al rellano izquierdo y subir por la escalera de salida.
+- **Estados y correcciones de cierre de Fase 5**:
+  - `gbc-bot.js` lee `TILE_UNDER_LINK` (`0xffb8`) y `entity.role` (`0xc2b0 + idx`) en `0x8b`. En `0x67`, `0x8b` (`Bank 0x36:6e36`, `file 0xdae36`) compara `$ffb8` con su caché `[$c2b0 + idx]` y no reevalúa colisión mientras coincidan. `Bank 0x02:7579` calcula `$fffa`/`$ffb8` con `linkX >> 4` y `(linkY - 4) >> 4` (no `(linkY - 8) >> 4`). Por eso `solveFiveTilePuzzle0x67` usa esa fórmula exacta, recupera con `step-off` si `tileUnderLink === 0x8d && ctrl.role === 0x8d`, aplica Dijkstra anti-Tektite y centra el carril perpendicular.
+  - Daño y navegación de cierre en `bot/d4-anglers-tunnel.js`: `evadeSpark` + `avoidEntities: true` primero en `0x78`; limpieza de Tektites, espera de aterrizaje y subida a `y <= 34` antes de ir al oeste en `0x79`; espera de aterrizaje este y defensa `0x99`/`0xa0` en `0x74`; `safeNav` con `noSlash: true` y salto con guarda de agua/hoyo (incluye `0x9b`) en `0x6f`; salto sobre `0x7d` y salida por `y <= 84` en `0x68`.
+  - Daño y tienda de cierre en `bot/ow-angler-tunnel.js`: eliminar el cangrejo `0xcc` antes de cargar las Botas en `0x11:0xd1`; `safePassBuzzRoom` en `OW 0xab`/`0xbb` (`noSlash: true` y salto con Pluma sobre `0xb9`/`0xba`); salto con Pluma contra Lanmola (`0xce`); `passDesertCF` sin cactus (`0xcf → (1,7) → 0xdf → 0xde`) reutilizado también en `handleLanmola` (con `0xdf` en `TO_LANMOLA` por si cae a la arena movediza `0x1f:0xf8 → 0x1f:0xf9`); prioridad de bombas antes que corazones y guardia anti-estante vacío en `handleMabeShopHeal` (`0x0e:0xa1`).
+  - Derrotar a los geles en `0x69` activa `0x10`. En `0x67`, el resultado visible del puzle es la escalera `0xbe` en `(8,1)`.
 
 ## 4. Al retomar
 
-1. **Corregir `0x7b` y calibrar el resto del Segmento B** en `bot/d4-anglers-tunnel.js` desde `tmp-d4-77b` (`node scripts/test-bot.js 40000 --from=tmp-d4-77b --target=M15_D4_CLEAR --dump-rooms`): `0x7b` (corredor `0xdd` por `(7,2)` → cofre `(4,4)` → rematar `0x99` sobre `0x0e` desde tile transitable cercano) `→ 0x78 → 0x79 → 0x75 → 0x70 salto norte → 0x6a → 0x69 → 0x7d/0x7c` (Llave #4) `→ 0x69` puerta norte `→ 0x64`, guardando checkpoints temporales (`tmp-d4-*`) si conviene.
-2. **Calibrar Segmentos C, D y E hasta `M15_D4_CLEAR`**:
-   - Segmento C: `0x64` Cue Ball (con `--trace-room=3:64`), `0x61`, `0x60` (Aletas).
-   - Segmento D: `0x63 → 0x68` (Llave #5) `→ 0x67` (puzle 5 losetas `0x8b`) `→ 0x1f/0x1e/0x72 → 0x76` (Llave Pesadilla).
-   - Segmento E: `0x73 → 0x6e → 0x5f/0x5e → 0x6d → 0x6c → 0x66 → 0xef/0xff` Pez Pescador (con `--trace-room=3:ff`) `→ 0x62` (Arpa del Oleaje) `→ M15_D4_CLEAR`.
-3. **Ejecutar las 4 verificaciones de cierre de Fase 5** (todas con exit `0`, `0` muertes):
-   1. `node scripts/test-bot.js 70000 --from=m15 --target=M15_D4_CLEAR --save-checkpoint=m16`
-   2. `node scripts/test-bot.js 180000 --from=m13 --target=M15_D4_CLEAR`
-   3. `node scripts/test-bot.js 340000 --target=M15_D4_CLEAR --expect-milestones=24 --save-checkpoint=m16`
-   4. Smoke test en Chromium headless (`node /tmp/always-browser.cjs` o script CDP equivalente: HTTP `200` en todos los scripts, `botReady: true`, `errors: []`).
-4. **Limpieza, docs y commit local**: borrar checkpoints temporales (`rm -f roms/.checkpoints/tmp-d4-*`), actualizar `PROGRESS.md`, `HANDOFF.md` y `CONTINUAR.md`, y hacer commit local (sin `git push`, sin `roms/`).
-5. **Continuar con las Fases 6–9** (D5–D8 + Huevo del Pez del Viento hasta `ENDING`). El prompt de continuación está en [CONTINUAR.md](CONTINUAR.md).
+1. **Fase 5 (D4) ya está completa, verificada y commiteada localmente.** Reanudar desde `roms/.checkpoints/m16.state` (`OW 0x2b`, `link=(85,58)`, `56/56 PV`, `bombs=9`, `rupees=23`).
+2. **Siguiente objetivo · Fase 6 (D5 Fauces del Bagre)**:
+   - Inspeccionar en ROM las tablas de D5 (`mapId=0x04`): minimapa, cofres, eventos, entidades, warps, ruta `OW 0x2b → Bahía de Martha 0xd9 → D5`, Master Stalfos ×4, Gancho y Slime Eel.
+   - Crear `bot/ow-catfishs-maw.js` y `bot/d5-catfishs-maw.js`, registrarlos en `index.html` y `gbc-bot.js`, y añadir hitos `M16_ENTER_D5` / `M17_D5_CLEAR`.
+   - Iterar desde `m16` con `0` muertes y validar el cierre de Fase 6 en arranque en frío y Chromium headless.
+3. Continuar luego con las Fases 7–9 (`D6 → D7 → D8 → Huevo del Pez del Viento → ENDING`).
 
-El runner `scripts/test-bot.js` acepta `--room=2:4a` o `--room=ow:c6` para guardar checkpoints en una sala objetivo, y `--trace-room` usa el mismo formato (`ow:<hex>` o `<mapHex>:<roomHex>`). Una muerte o un número de hitos distinto de `--expect-milestones` hacen fallar la ejecución.
+El runner acepta `--room=3:67` para guardar al llegar a una sala y `--trace-room=3:67` para seguir sus fotogramas. El prompt de continuación está en [CONTINUAR.md](CONTINUAR.md).
 
 ## 5. Hoja de ruta completa hasta el final (Fases 4–9)
 

@@ -89,6 +89,7 @@
     LINK_BLOCKED: 0xffa1,
     LINK_Z: 0xffa2,
     BUTTONS_DELAY: 0xffb5,
+    TILE_UNDER_LINK: 0xffb8,
     MAP_ROOM: 0xfff6,
     MAP_ID: 0xfff7,
     ROOM_STATUS: 0xfff8,
@@ -405,7 +406,7 @@
           state: rb(ADDR.ENT_STATE + i),
           hp: rb(ADDR.ENT_HP + i),
         };
-        if (type === ENTITY.GENIE || type === 0x4f || type === 0x5b) {
+        if (type === ENTITY.GENIE || type === 0x4f || type === 0x5b || type === 0x8b) {
           entity.role = rb(ADDR.ENT_PRIVATE_STATE + i);
           if (type === 0x4f) entity.variant = rb(ADDR.ENT_VARIANT + i);
         }
@@ -492,6 +493,7 @@
       linkAnim: rb(ADDR.LINK_ANIM),
       linkBlocked: rb(ADDR.LINK_BLOCKED),
       buttonsDelay: rb(ADDR.BUTTONS_DELAY),
+      tileUnderLink: rb(ADDR.TILE_UNDER_LINK),
       linkTx,
       linkTy,
       slotB: rb(ADDR.SLOT_B),

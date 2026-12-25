@@ -145,6 +145,7 @@
     { room: 0xfd, dir: 'east', tx: 9, ty: 3, next: 0xfe },
     { room: 0xfe, dir: 'north', tx: 5, ty: 0, next: 0xee },
     { room: 0xee, dir: 'north', tx: 5, ty: 0, next: 0xde },
+    { room: 0xdf, dir: 'west', tx: 0, ty: 2, next: 0xde },
     { room: 0xde, dir: 'north', tx: 4, ty: 0, next: 0xce },
   ];
 
@@ -363,6 +364,31 @@
   }
 
   function handleAnimalTunnel(bot, gs, goEast) {
+    const dashActive = bot._owDash && bot._owDash.room === gs.mapRoom && bot.frame < bot._owDash.start + 65;
+    if (!dashActive && gs.mapId === MAP.RICHARD_CAVE && (gs.mapRoom === 0xd0 || gs.mapRoom === 0xd1)) {
+      const crystalBlocked = gs.mapRoom === 0xd1 && goEast && gs.tiles[3 * 10 + 5] === 0x4e;
+      let crab = null;
+      let bestDist = Infinity;
+      for (const e of gs.entities) {
+        if (e.type !== 0xcc || (e.status !== 5 && e.status !== 4)) continue;
+        const d = Math.hypot(e.x - gs.linkX, e.y - gs.linkY);
+        const hit = d <= 28 || (crystalBlocked && e.x <= 84 && e.y <= 80 && d <= 32);
+        if (hit && d < bestDist) {
+          bestDist = d;
+          crab = e;
+        }
+      }
+      if (crab) {
+        const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.PEGASUS_BOOTS);
+        if (eq) return eq;
+        const swordBtn = bot._itemButton(gs, ITEM.SWORD) || 'a';
+        const dx = crab.x - gs.linkX;
+        const dy = crab.y - gs.linkY;
+        const face = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+        const slash = bot._pulse(swordBtn, 3, 10);
+        return slash ? [face, slash] : [face];
+      }
+    }
     if (gs.mapId === MAP.RICHARD_CAVE && gs.mapRoom === 0xd0) {
       const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
       if (eq) return eq;
@@ -384,7 +410,10 @@
         const dir = goEast ? 'right' : 'left';
         const sx = tx * 16 + 8;
         const sy = ty * 16 + 16;
-        if (Math.abs(gs.linkX - sx) <= 4 && Math.abs(gs.linkY - sy) <= 3) {
+        const crabNear = gs.entities.some(
+          (e) => e.type === 0xcc && (e.status === 5 || e.status === 4) && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 30
+        );
+        if (!crabNear && Math.abs(gs.linkX - sx) <= 4 && Math.abs(gs.linkY - sy) <= 3) {
           bot._owDash = { room: 0xd1, dir, start: bot.frame };
           return [dir];
         }
@@ -559,6 +588,23 @@
     return bot._handleStallRecovery(gs, bot._enterStairs(gs, { tx: 8, ty: 4 }));
   }
 
+  function safePassBuzzRoom(bot, gs, tx, ty, exitDir) {
+    let btns = bot._navigateToTile(gs, tx, ty, { allowBush: false, noSlash: true, avoidEntities: true });
+    if (!btns.length) {
+      btns = bot._navigateToTile(gs, tx, ty, { allowBush: false, noSlash: true, avoidEntities: false });
+    }
+    if (exitDir === 'south' && gs.linkTy === 7) btns = ['down'];
+    else if (exitDir === 'north' && gs.linkTy === 0) btns = ['up'];
+    const featherBtn = bot._itemButton(gs, ITEM.ROCS_FEATHER);
+    if (featherBtn && gs.linkZ === 0 && !btns.includes(featherBtn)) {
+      const buzzNear = gs.entities.some(
+        (e) => (e.type === 0xb9 || e.type === 0xba) && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 22
+      );
+      if (buzzNear) btns = [...btns, featherBtn];
+    }
+    return btns;
+  }
+
   function handleHoneycombToPineapple(bot, gs) {
     bot._setStage('M14_PINEAPPLE', 'ALDEA ANIMAL · PIÑA');
     if (gs.isIndoor) {
@@ -574,6 +620,8 @@
     const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
     if (eq) return eq;
     if (gs.mapRoom === 0xaa) return enterAnimalTunnelFromAA(bot, gs);
+    if (gs.mapRoom === 0xab) return bot._handleStallRecovery(gs, safePassBuzzRoom(bot, gs, 7, 7, 'south'));
+    if (gs.mapRoom === 0xbb) return bot._handleStallRecovery(gs, safePassBuzzRoom(bot, gs, 6, 7, 'south'));
     if (gs.mapRoom === 0xdd) {
       // Go below the animal villager 0xd3@(40,80) along y=5 before turning north to (5,3)=0xe2
       if (gs.linkX < 52 && gs.linkY < 90) {
@@ -590,15 +638,49 @@
     return bot._handleStallRecovery(gs, bot._followStepRoute(gs, 'M14_TO_CHEF', TO_CHEF_BEAR) || []);
   }
 
+  function passDesertCF(bot, gs) {
+    const featherBtn = bot._itemButton(gs, ITEM.ROCS_FEATHER);
+    const nearLeever = gs.entities.some(
+      (e) => e.type === 0x0e && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 22
+    );
+    let move;
+    if (gs.linkX < 118 && gs.linkY < 96) {
+      if (gs.linkY < 28) move = ['down'];
+      else if (gs.linkX < 102 && gs.linkY <= 36) move = ['right'];
+      else if (gs.linkY < 46) move = ['down'];
+      else if (gs.linkY > 52) move = ['up'];
+      else move = ['right'];
+    } else if (gs.linkX >= 114 && gs.linkY < 108) {
+      if (gs.linkX < 118) move = ['right'];
+      else if (gs.linkX > 122) move = ['left'];
+      else move = ['down'];
+    } else if (gs.linkY < 108) {
+      move = ['down'];
+    } else if (gs.linkX > 28) {
+      move = ['left'];
+    } else if (gs.linkX < 20) {
+      move = ['right'];
+    } else {
+      move = ['down'];
+    }
+    if (nearLeever && gs.linkZ === 0 && featherBtn) return [...move, featherBtn];
+    return move;
+  }
+
   function handleMabeShopHeal(bot, gs, buyBombs) {
     bot._setStage('M14_SHOP', 'TIENDA · CORAZONES');
-    const needHearts = gs.health <= 32 && gs.totalRupees >= 10;
-    const needBombs = buyBombs && gs.bombCount < 5 && gs.totalRupees >= (needHearts ? 20 : 10);
+    if (bot._m14ShopPrevHp && gs.health > bot._m14ShopPrevHp) {
+      bot._m14ShopBoughtHearts = true;
+    }
+    bot._m14ShopPrevHp = gs.health;
+    const needBombs = buyBombs && gs.bombCount < 5 && gs.totalRupees >= 10;
+    const needHearts = !bot._m14ShopBoughtHearts && gs.health <= (buyBombs ? 24 : 32) && gs.totalRupees >= (needBombs ? 20 : 10);
     if (gs.shopHeldItem === 0 && !needHearts && !needBombs) {
       return bot._handleStallRecovery(gs, bot._exitRoom(gs, 'south', 4));
     }
     const keeper = bot._findEntity(gs, 0x4d);
     if (gs.shopHeldItem !== 0 && keeper) {
+      bot._m14ShopTryFrames = 0;
       if (gs.linkX > 94) {
         if (gs.linkY > 76) return ['up'];
         return ['left'];
@@ -609,10 +691,29 @@
       const p = bot._pulse('a', 4, 14);
       return p ? ['right', p] : ['right'];
     }
-    const targetX = needHearts ? 64 : 128;
-    if (gs.linkY > 74) return ['up'];
-    if (gs.linkY < 66) return ['down'];
-    if (Math.abs(gs.linkX - targetX) > 4) return [gs.linkX < targetX ? 'right' : 'left'];
+    const targetX = needBombs ? 128 : 64;
+    if (gs.linkY > 74) {
+      bot._m14ShopTryFrames = 0;
+      return ['up'];
+    }
+    if (gs.linkY < 66) {
+      bot._m14ShopTryFrames = 0;
+      return ['down'];
+    }
+    if (Math.abs(gs.linkX - targetX) > 4) {
+      bot._m14ShopTryFrames = 0;
+      return [gs.linkX < targetX ? 'right' : 'left'];
+    }
+    if (gs.shopHeldItem === 0 && !needBombs && needHearts) {
+      bot._m14ShopTryFrames = (bot._m14ShopTryFrames || 0) + 1;
+      if (bot._m14ShopTryFrames > 60) {
+        bot._m14ShopBoughtHearts = true;
+        bot._m14ShopTryFrames = 0;
+        return bot._handleStallRecovery(gs, bot._exitRoom(gs, 'south', 4));
+      }
+    } else {
+      bot._m14ShopTryFrames = 0;
+    }
     const p = bot._pulse('a', 4, 14);
     return p ? ['up', p] : ['up'];
   }
@@ -650,7 +751,8 @@
       }
       return [];
     }
-    if (gs.mapRoom === 0xab) return enterHouse(bot, gs, MAP.RICHARD_CAVE, 0xd1);
+    if (gs.mapRoom === 0xbb) return bot._handleStallRecovery(gs, safePassBuzzRoom(bot, gs, 7, 0, 'north'));
+    if (gs.mapRoom === 0xab) return bot._handleStallRecovery(gs, safePassBuzzRoom(bot, gs, 7, 4, null));
     if (gs.mapRoom === 0xdd && gs.linkX > 32 && gs.linkY < 90) {
       return bot._handleStallRecovery(gs, bot._navigateToTile(gs, 3, 5, { avoidEntities: false, noSlash: true }));
     }
@@ -691,6 +793,8 @@
       return [];
     }
     if (gs.mapRoom === 0xaa) return enterAnimalTunnelFromAA(bot, gs);
+    if (gs.mapRoom === 0xab) return bot._handleStallRecovery(gs, safePassBuzzRoom(bot, gs, 7, 7, 'south'));
+    if (gs.mapRoom === 0xbb) return bot._handleStallRecovery(gs, safePassBuzzRoom(bot, gs, 6, 7, 'south'));
     if (TO_AA_FROM_F5.some((s) => s.room === gs.mapRoom)) {
       return bot._handleStallRecovery(gs, bot._followStepRoute(gs, 'M14_F5_AA', TO_AA_FROM_F5) || []);
     }
@@ -719,18 +823,25 @@
         const dx = lanmola.x - gs.linkX;
         const dy = lanmola.y - gs.linkY;
         const dist = Math.hypot(dx, dy);
+        const featherBtn = bot._itemButton(gs, ITEM.ROCS_FEATHER);
         if (dist <= 24) {
           const face = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
           const swordBtn = bot._itemButton(gs, ITEM.SWORD) || 'a';
           const slash = bot._pulse(swordBtn, 4, 10);
-          return slash ? [face, slash] : [face];
+          const btns = [face];
+          if (slash) btns.push(slash);
+          if (dist <= 18 && gs.linkZ === 0 && featherBtn) btns.push(featherBtn);
+          return btns;
         }
         const safeTx = lanmola.x < 72 ? 2 : 7;
         const safeTy = lanmola.y < 64 ? 2 : 5;
-        return bot._handleStallRecovery(gs, bot._navigateToTile(gs, safeTx, safeTy, { avoidEntities: false, noSlash: true }));
+        const btns = bot._handleStallRecovery(gs, bot._navigateToTile(gs, safeTx, safeTy, { avoidEntities: false, noSlash: true }));
+        if (dist <= 18 && gs.linkZ === 0 && featherBtn && !btns.includes(featherBtn)) btns.push(featherBtn);
+        return btns;
       }
       return [];
     }
+    if (gs.mapRoom === 0xcf) return passDesertCF(bot, gs);
     const heal = findHealPickup(bot, gs);
     if (heal) return walkToEntity(bot, gs, heal);
     return bot._handleStallRecovery(gs, bot._followStepRoute(gs, 'M14_TO_LANMOLA', TO_LANMOLA) || []);
@@ -827,7 +938,8 @@
       return bot._handleStallRecovery(gs, bot._exitRoom(gs, 'north', 1));
     }
 
-    if (gs.mapRoom === 0xab) return enterHouse(bot, gs, MAP.RICHARD_CAVE, 0xd1);
+    if (gs.mapRoom === 0xbb) return bot._handleStallRecovery(gs, safePassBuzzRoom(bot, gs, 7, 0, 'north'));
+    if (gs.mapRoom === 0xab) return bot._handleStallRecovery(gs, safePassBuzzRoom(bot, gs, 7, 4, null));
     if (waterfallOpen) {
       if (gs.mapRoom === 0x2b) {
         const d4Door = gs.warps.find((w) => w.pos !== 0xff && w.map === MAP.ANGLERS_TUNNEL);
@@ -860,6 +972,7 @@
       }
       return [];
     }
+    if (gs.mapRoom === 0xcf) return passDesertCF(bot, gs);
     if (TO_TUNNEL_FROM_CE.some((s) => s.room === gs.mapRoom)) {
       return bot._handleStallRecovery(gs, bot._followStepRoute(gs, 'M15_CE_AB', TO_TUNNEL_FROM_CE) || []);
     }
@@ -871,6 +984,11 @@
   }
 
   function handleAnglerTunnelApproach(bot, gs) {
+    if (!gs.isIndoor || gs.mapId !== MAP.SHOP) {
+      bot._m14ShopBoughtHearts = false;
+      bot._m14ShopPrevHp = 0;
+      bot._m14ShopTryFrames = 0;
+    }
     if (gs.hasAnglerKey !== 0) {
       return handleAnglerKeyToD4(bot, gs);
     }
