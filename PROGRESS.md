@@ -122,7 +122,7 @@ Todas las verificaciones oficiales sobre la misma revisión final alcanzaron `M1
 | `tmp-d5-a3 → 4:96` | 4 085 | Código `0`, cero muertes, Llave Pesadilla, 8/56 PV |
 | `tmp-d5-end → OW 0xbb`, controlador de exploración | 2 238 | Código `0`, cero muertes, 64/64 PV |
 
-El checkpoint local `tmp-d5-end` permite explorar D6. El cierre de D5 queda pendiente de la suite sobre una sola revisión. Los últimos ajustes conservan PV en los pasillos de regreso y retrasan el giro en `0x9c` hasta superar el bloque de la fila 4. Las pruebas más recientes quedaron registradas en `/tmp/always-d5-cierre-m17-v5.log` y `/tmp/always-d5-cierre-m16-v5.log`. D6 todavía no tiene un capítulo integrado.
+El checkpoint local `tmp-d5-end` permite explorar D6. El cierre de D5 queda pendiente de la suite sobre una sola revisión. Los últimos ajustes conservan PV en los pasillos de regreso y retrasan el giro en `0x9c` hasta superar el bloque de la fila 4. En la revisión guardada, `m17` llegó a Gohma con 40/56 PV y terminó con una muerte en `0x93` a los 55 323 fotogramas. `m16` terminó con una muerte en `0x99` al intentar recoger el hada, a los 59 523 fotogramas. Ambas pruebas registraron 28 hitos. Logs `/tmp/always-d5-cierre-m17-v5.log` y `/tmp/always-d5-cierre-m16-v5.log`. D6 todavía no tiene un capítulo integrado.
 
 ## Checkpoints locales (ignorados por Git en `roms/.checkpoints/`)
 
