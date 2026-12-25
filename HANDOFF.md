@@ -22,8 +22,14 @@ Este documento permite que otra IA (o sesión nueva) retome el proyecto exactame
   - `m15 → M15_D4_CLEAR` (`--save-checkpoint=m16`): **30,461 f** (`510.00 s`), **24/24 hitos**, `bombs=9`, `rupees=16`, `0` muertes.
   - `m13 → M15_D4_CLEAR`: **96,820 f** (`1621.03 s`), **24/24 hitos**, `M14_ANGLER_KEY` (`f=45,664`, `hp=40`), `M15_ENTER_D4` (`f=64,692`, `hp=40`), `bombs=9`, `rupees=26`, `0` muertes.
   - Arranque en frío (`f=0 → M15_D4_CLEAR`, `--expect-milestones=24 --save-checkpoint=m16`): **285,010 f** (`4771.84 s`), **24/24 hitos**, `M13_D3_CLEAR` (`f=190,840`, `hp=48`), `M14_ANGLER_KEY` (`f=230,776`, `0x1f:0xf8`, `hp=8`), `M15_ENTER_D4` (`f=252,017`, `0x03:0x7a`, `hp=40`), `M15_D4_CLEAR` (`f=285,010`, `0x00:0x2b`, `hp=56/56`, `bombs=9`, `rupees=23`), `0` muertes.
-- **Checkpoint activo para Fase 6**: `roms/.checkpoints/m16.state` (`84,257 B`, `OW 0x2b`, `link=(85,58)`, `56/56 PV`, `bombs=9`, `rupees=23`). Checkpoints temporales `tmp-d4-*` eliminados.
-- **Archivos activos de la app (`index.html`)**: `gbc-bot.js`, `bot/d1-tail-cave.js`, `bot/ow-bowwow.js`, `bot/d2-bottle-grotto.js`, `bot/ow-key-cavern.js`, `bot/d3-key-cavern.js`, `bot/ow-angler-tunnel.js`, `bot/d4-anglers-tunnel.js` (sintaxis `node -c` OK y smoke test en Chromium headless sobre la revisión final con HTTP `200` en los 8 scripts, `botReady: true`, `errors: []`).
+- **Fase 6A (OW M16, `bot/ow-catfishs-maw.js`) verificada** con **`0` muertes** y **`56/56` PV**: `m16 → M16_ENTER_D5` (`--save-checkpoint=m17`) completado en **30,830 f** (`516.18 s`), **27/27 hitos** (`M16_GHOST_HOUSE`, `M16_GHOST_GRAVE`, `M16_ENTER_D5`), `bombs=9`, `rupees=28`, entrada limpia en `0x04:0xa1`. Sin regresiones en `m15 → M15_D4_CLEAR`.
+- **Fase 6B (D5 Fauces del Bagre, `bot/d5-catfishs-maw.js`) en progreso (WIP guardado en commit local)**:
+  - Módulo completo de 9 etapas implementado (Llave #1 ya verificada hasta `0x95` con `0` muertes, `44/56` PV, `bombs=9`).
+  - Corrección aplicada en `0x88` (puente Gancho en columna `8`, `(8,7) → 0x9e@(8,2)`).
+  - Lecturas de solo lectura añadidas en `gbc-bot.js` (incluido `ENT_Z` `0xc310` y `facing`/`z`/`vx`/`vy` en `0x5f`).
+  - `fightMasterStalfos` actualizado con hitboxes exactas de ROM (`07:70f3` y `03:6c9c`). En `/tmp/d5-hs-run2.log` (`25,000 f` desde `tmp-d5-95`), logró **`0` muertes** (`hp=28`, cero daño tras `f=906`), pero entró en bucle de espadazos a `dy=-16` sin alcanzar a `0x5f@(136..138,30)`. Ya se aplicó el ajuste de `inSwordRange` (`dist <= 13` / `|dy| <= 12` / `|dx| <= 16 && |dy| <= 8`) y flanqueo horizontal (`ms.y < 44`), **pendiente de ejecutar**.
+- **Checkpoints locales activos para Fase 6**: `roms/.checkpoints/m16.state` (post-D4), `roms/.checkpoints/m17.state` (`M16_ENTER_D5`, `0x04:0xa1`, `56/56 PV`, `27/27` hitos), y los temporales `roms/.checkpoints/tmp-d5-a9.state` (`4:a9`, `1,867 f`) y `roms/.checkpoints/tmp-d5-95.state` (`4:95`, `5,052 f` desde `tmp-d5-a9`). Eliminar `tmp-d5-*` al cerrar la Fase 6.
+- **Archivos activos de la app (`index.html`, 10 scripts)**: `gbc-bot.js`, `bot/d1-tail-cave.js`, `bot/ow-bowwow.js`, `bot/d2-bottle-grotto.js`, `bot/ow-key-cavern.js`, `bot/d3-key-cavern.js`, `bot/ow-angler-tunnel.js`, `bot/d4-anglers-tunnel.js`, `bot/ow-catfishs-maw.js`, `bot/d5-catfishs-maw.js` (sintaxis `node -c` OK; repetir smoke test en Chromium headless al cerrar Fase 6).
 - **ADVERTENCIA**: **NUNCA** copiar `roms/.checkpoints/d3-draft/key-cavern-core.js` sobre `gbc-bot.js` (carece del fix de velocidad de Hinox y de las mejoras de Fase 4).
 - Consulta [PROGRESS.md](PROGRESS.md) para el detalle completo de verificaciones.
 
@@ -132,14 +138,53 @@ Este documento permite que otra IA (o sesión nueva) retome el proyecto exactame
   - Daño y tienda de cierre en `bot/ow-angler-tunnel.js`: eliminar el cangrejo `0xcc` antes de cargar las Botas en `0x11:0xd1`; `safePassBuzzRoom` en `OW 0xab`/`0xbb` (`noSlash: true` y salto con Pluma sobre `0xb9`/`0xba`); salto con Pluma contra Lanmola (`0xce`); `passDesertCF` sin cactus (`0xcf → (1,7) → 0xdf → 0xde`) reutilizado también en `handleLanmola` (con `0xdf` en `TO_LANMOLA` por si cae a la arena movediza `0x1f:0xf8 → 0x1f:0xf9`); prioridad de bombas antes que corazones y guardia anti-estante vacío en `handleMabeShopHeal` (`0x0e:0xa1`).
   - Derrotar a los geles en `0x69` activa `0x10`. En `0x67`, el resultado visible del puzle es la escalera `0xbe` en `(8,1)`.
 
+### Fase 6 (OW M16 + D5 Fauces del Bagre)
+
+- **Lecturas de solo lectura añadidas en `gbc-bot.js`**: `D5_ROOM_STATUS` (`0xd980`), `HAS_INSTRUMENT5` (`0xdb69`), `GHOST_FOLLOWING` (`0xdb79`), `GHOST_VISITED_HOUSE` (`0xdb7a`), `ENT_Z` (`0xc310`), `ENT_FACING` (`0xc380`), `ENT_MASK` (`0xc2c0`), `ENT_IMMUNE` (`0xc350`), `ENT_COUNTER` (`0xc3d0`), `ENT_TIMER` (`0xc2e0`), `ENT_INVULN` (`0xc420`), `SLIME_EEL_HITS` (`0xd204`), `LINK_DIVING` (`0xff9c`), y `MAP.CATFISHS_MAW` (`0x04`) / `MAP.GHOST_HOUSE` (`0x1e`). Metadatos por entidad solo para `0x24`, `0x5d`, `0x5e` y `0x5f` (incluye `facing`, `z`, `vx`, `vy` en `0x5f`).
+- **Minimapa exacto 8×8 de D5 (`Bank 0x14:$4320..$435f`)**:
+  ```text
+        col0  col1  col2  col3  col4  col5  col6  col7
+  row0:  --    80    81    82    83    84    --    --
+  row1:  --    --    --    85    86    87    88    --
+  row2:  --    89    8a    8b    8c    8d    8e    8f
+  row3:  --    --    --    --    --    90    91    92
+  row4: [a2]  [a3]   --    93    94    95    96    --
+  row5: [a4]  [a5]   97    98    99    9a    --    --
+  row6: [a6]  [a7]   --    9b    9c    9d    --    --
+  row7: [a8]  [a9]   --    --    9e    9f    a0    a1
+  ```
+- **Llaves y cerraduras de D5 (3 llaves pequeñas, 3 cerraduras obligatorias)**:
+  - Llaves: `0x81` (`ev=0x87`, romper cristales `0xdd` y empujar `0xa7@(6,3)` izquierda + `0xa7@(3,3)` derecha — **ya verificado**), `0x8f` (cofre `0x1a` en `(8,3)`), `0x97` (cofre `0x1a` en `(3,2)`).
+  - Cerraduras: `0x9f` puerta norte `0xec@(4,0)` (**ya verificado**; ojo: `d5Status[0x1f]` arranca en `0x83`, usar bit `0x04` o `phys !== 0x90`, nunca bit `0x01`), `0x94` bloque llave `0xde@(1,6)`, `0x8c` bloque llave `0xde@(8,4)`.
+  - Llave Pesadilla: `0x86` cofre `0x19@(2,2)`.
+- **Master Stalfos (`0x5f`, `b03:$48cd`, `b07:$6a7d..$7149`, `b07:$7f12`)**:
+  - Orden obligatorio de spawn en ROM: `0x95` y `0x92` siempre; `0x84` requiere `($d992 & 0x30) && ($d995 & 0x30)`; `0x80` requiere los 3 y suelta el **Gancho (`0x30`)** al morir (`hp=0xc0=192`).
+  - Espada derriba en pie (`state < 9 → 9..11`). En el suelo (`state 9..11`), `192 f` en `state 11`: Bomba hace `64` de daño e incrementa `hits` (`$c3d0`). Huye en `state 12` cuando `hits >= E`: `E=3` en `0x95`, `E=2` en `0x92`/`0x84`, `E=0xff` en `0x80`. Mínimo total = **10 bombas** (se entra con 9) → recargar en **`0x96`** (vasijas `(5,2)` y `(6,2)` dan `+1` bomba `0x38`; `(6,3)` da corazón `0x2d`; reaparecen al salir al oeste a `0x95` y reentrar).
+  - `07:6ede`: vuelve a saltar (`state 7`) al aterrizar si `|dx| >= 48 || |dy| >= 48`.
+  - `07:70f3` (**espadazo gigante `state 6`**): solo golpea si `Link.y ∈ [ms.y + 4, ms.y + 28]` y `|Link.x - (ms.x + sx)| < 26` (`sx = ms.facing === 0 ? 8 : -8`). Fuera de esa banda es 100 % seguro.
+  - `03:6c9c` (**salto `state 8`**): la colisión aérea está desplazada por `Z` en `(ms.x, ms.y - ms.z)` a lo largo de `(vx, vy)`.
+- **Otros enemigos y jefes de D5**:
+  - **Iron Mask (`0x24`, `b03:$7100..$711a`)**: con máscara, la espada solo daña atacando por la espalda (misma dirección que `entity.facing`); el Gancho quita la máscara y mata de 1 golpe (`2` daño).
+  - **Gohma ×2 (`0x5e`, `b05:$7bfe..$7e8a`, `hp=12`)**: Espada = `0` daño; **Gancho = `2` daño** (×6 golpes) solo cuando `state === 3 && immune === 0`. Esquivar bolas de fuego `0x7d` y embestidas (`state === 2 && role === 0`).
+  - **Slime Eel (`0x5d`, `b05:$6cf5..$7a52`)**: 4 agujeros N/S (`facing=0` arriba, `facing=1` abajo). En `role=1, state=1`, lanzar **Gancho arriba (`dir=2`)** para `facing=0` o **abajo (`dir=3`)** para `facing=1` (`05:73ae: AND $02`). En `state=3`, golpear con **Espada** el corazón expuesto en `(head.x, head.y + (facing === 0 ? -14 : 14))` **8 veces** (`slimeEelHits === 8`). En `role=2`, esquivar la anguila alrededor del foso central 2×2. Tras el Contenedor de Corazón `0x36`, puerta norte `(4,0)` → `0x82` Marimba del Viento (`0x39`).
+- **Puentes de Gancho (`0x9e`/`0x9f → ent 0x68 → tile 0x9d phys=0x00`), buceo y túneles 2D**:
+  - `0x88`: objetivo `0x9e` en columna **`8`** (`(8,2)`), disparar desde `(8,7)` (ya corregido en `bot/d5-catfishs-maw.js`). `0x99`: columna `8` (`(8,6) → (8,1)`). `0x86`: columna `7` (`(7,1) → (7,6)`).
+  - `0x8d`: bucear (`B`) en `(88,80) ±8 px` (`b02:$509a..$50b2`) → `0xa3 → 0xa2 → 0x86`.
+  - Túneles 2D (`isSideScroll === 2`, NO `1`): `0xa9`/`0xa8` plataformas balancín `0xa6` (superficie `ent.y - 16`, se detienen al bajarse; **ida y vuelta ya verificadas**). `0xa4`: enganche de techo `0x8f@(6,1)` (`phys=0x60`) sobre plataforma `(6,3)=0x64`.
+
 ## 4. Al retomar
 
-1. **Fase 5 (D4) ya está completa, verificada y commiteada localmente.** Reanudar desde `roms/.checkpoints/m16.state` (`OW 0x2b`, `link=(85,58)`, `56/56 PV`, `bombs=9`, `rupees=23`).
-2. **Siguiente objetivo · Fase 6 (D5 Fauces del Bagre)**:
-   - Inspeccionar en ROM las tablas de D5 (`mapId=0x04`): minimapa, cofres, eventos, entidades, warps, ruta `OW 0x2b → Bahía de Martha 0xd9 → D5`, Master Stalfos ×4, Gancho y Slime Eel.
-   - Crear `bot/ow-catfishs-maw.js` y `bot/d5-catfishs-maw.js`, registrarlos en `index.html` y `gbc-bot.js`, y añadir hitos `M16_ENTER_D5` / `M17_D5_CLEAR`.
-   - Iterar desde `m16` con `0` muertes y validar el cierre de Fase 6 en arranque en frío y Chromium headless.
-3. Continuar luego con las Fases 7–9 (`D6 → D7 → D8 → Huevo del Pez del Viento → ENDING`).
+1. **Probar primero el ajuste ya aplicado en `bot/d5-catfishs-maw.js` (`inSwordRange` + flanqueo horizontal cuando `ms.y < 44`)**:
+   - `node scripts/test-bot.js 25000 --from=tmp-d5-95 --target=M17_HOOKSHOT --save-checkpoint=tmp-d5-hs`
+2. **Completar y ajustar el resto de D5** desde `tmp-d5-hs` hasta `M17_D5_CLEAR`:
+   - `node scripts/test-bot.js 45000 --from=tmp-d5-hs --target=M17_D5_CLEAR --save-checkpoint=tmp-d5-end`
+   - Vigilar con `--trace-room=4:XX --dump-rooms`: `0x96` (recarga a `>= 11` bombas), `0x92`, `0x87` (`0x9b`), `0x84`, `0x80` (`M17_HOOKSHOT`), `0x9c`/`0x99`/`0x98`/`0x97` (Llave #3), `0x8e`/`0x8f`/`0x88` col `8` (Llave #2), `0x8d`/`0xa3`/`0xa2`/`0x86` (Llave Pesadilla), `0x94`/`0x93` (Gohma ×2), `0xa5`/`0xa4` (Gancho vertical 2D), `0x8c`/`0x8b`, `0x85` (Slime Eel) y `0x82` (Marimba del Viento).
+3. **Suite obligatoria de cierre de Fase 6 (todas en la misma revisión final, `exit 0` y `0` muertes)**:
+   - `node scripts/test-bot.js 90000 --from=m17 --target=M17_D5_CLEAR --save-checkpoint=m18`
+   - `node scripts/test-bot.js 140000 --from=m16 --target=M17_D5_CLEAR`
+   - `node scripts/test-bot.js 420000 --target=M17_D5_CLEAR --expect-milestones=29 --save-checkpoint=m18`
+   - `node /tmp/always-browser.cjs` (HTTP `200` en los 10 scripts, `botReady: true`, `errors: []`). Si Chromium falla con `EPERM` en `127.0.0.1:8765`, reportarlo al usuario.
+4. Al cerrar D5, eliminar `roms/.checkpoints/tmp-d5-*`, actualizar `PROGRESS.md`, `HANDOFF.md` y `CONTINUAR.md`, hacer commit local limpio (sin `git push`) y continuar con las Fases 7–9 (`D6 → D7 → D8 → Huevo del Pez del Viento → ENDING`).
 
 El runner acepta `--room=3:67` para guardar al llegar a una sala y `--trace-room=3:67` para seguir sus fotogramas. El prompt de continuación está en [CONTINUAR.md](CONTINUAR.md).
 

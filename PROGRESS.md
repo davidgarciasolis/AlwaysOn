@@ -90,6 +90,23 @@ Todas las verificaciones oficiales sobre la misma revisión final alcanzaron `M1
 - **Smoke test en Chromium headless (CDP)** sobre la revisión final (`node /tmp/always-browser.cjs`): `gbc-bot.js` y los 7 módulos de `bot/` con HTTP `200`, `botReady: true`, `errors: []`.
 - Checkpoints temporales `roms/.checkpoints/tmp-d4-*` eliminados tras el cierre.
 
+## Fase 6 · Fauces del Bagre (en progreso)
+
+### Fase 6A · Mundo exterior M16 (`bot/ow-catfishs-maw.js`) — VERIFICADA (`0` muertes)
+
+- **`m16 → M16_ENTER_D5`**: `node scripts/test-bot.js --from=m16 --target=M16_ENTER_D5 --save-checkpoint=m17`
+  - Resultado: **exit `0`**, **`30,830` fotogramas (`516.18 s`)**, **`0` muertes**, **27/27 hitos** (`M16_GHOST_HOUSE`, `M16_GHOST_GRAVE`, `M16_ENTER_D5`), **`56/56` PV**, `bombs=9`, `rupees=28`, entrada limpia en `0x04:0xa1`.
+  - Sin regresiones verificadas en `m15 → M15_D4_CLEAR`.
+
+### Fase 6B · Fauces del Bagre (`bot/d5-catfishs-maw.js`) — EN CALIBRACIÓN
+
+- Módulo completo de 9 etapas implementado y sintaxis `node -c` verificada (10 scripts en `index.html`: `gbc-bot.js` + 9 módulos en `bot/`).
+- Tramo inicial de **Llave #1** (`0xa1 → 0xa0 → 0x9f → 0x9e → 0xa9 → 0xa8 → 0x81 → 0xa8 → 0xa9 → 0x9e → 0x9f → 0x9d → 0x9a → 0x95`) funcionando con **`0` muertes** (`tmp-d5-a9.state` en `1,867 f`; `tmp-d5-95.state` en `5,052 f` desde `tmp-d5-a9`, `44/56` PV, `bombs=9`).
+- Lecturas de solo lectura añadidas en `gbc-bot.js` (`D5_ROOM_STATUS` `0xd980`, `HAS_INSTRUMENT5` `0xdb69`, `GHOST_FOLLOWING` `0xdb79`, `GHOST_VISITED_HOUSE` `0xdb7a`, `ENT_Z` `0xc310`, `ENT_FACING` `0xc380`, `ENT_MASK` `0xc2c0`, `ENT_IMMUNE` `0xc350`, `ENT_COUNTER` `0xc3d0`, `ENT_TIMER` `0xc2e0`, `ENT_INVULN` `0xc420`, `SLIME_EEL_HITS` `0xd204`, `LINK_DIVING` `0xff9c`, y campos `facing`/`z`/`vx`/`vy` para `0x5f`).
+- Corrección aplicada en `0x88` (puente Gancho en columna `8`: `(8,7)` hacia `0x9e@(8,2)`, comprobando `gs.tiles[3..5*10+8] === 0x9d`).
+- `fightMasterStalfos` actualizado con las hitboxes exactas de ROM (`07:70f3` banda horizontal de la espada en `state=6` y `03:6c9c` colisión aérea desplazada por `Z` en `state=8`).
+- Última prueba `tmp-d5-95 → M17_HOOKSHOT` (`/tmp/d5-hs-run2.log`, `25,000 f`): **`0` muertes** durante toda la prueba (`hp=28`, cero daño tras `f=906`), confirmando que la esquiva basada en la ROM funciona. Terminó con `exit 1` por bucle de espadazos a `dy=-16` sin alcanzar a `0x5f@(136..138,30)`. Ya se aplicó en disco el ajuste de `inSwordRange` (`dist <= 13` / `|dy| <= 12` / `|dx| <= 16 && |dy| <= 8`) y flanqueo horizontal cuando `ms.y < 44`, **pendiente de ejecutar**.
+
 ## Checkpoints locales (ignorados por Git en `roms/.checkpoints/`)
 
 - `m6.state` (`84,257 B`) — justo al entrar en Cueva de la Cola (`M6_ENTER_D1`, `26,182 f`).
@@ -105,6 +122,9 @@ Todas las verificaciones oficiales sobre la misma revisión final alcanzaron `M1
 - `m14.state` (`84,257 B`) — `M14_ANGLER_KEY` (`42,516 f` desde `m13`, `22` hitos, `hp=24/48`, `rupees=20`, `0` muertes).
 - `m15.state` (`84,257 B`) — entrada a Túnel del Pescador (`M15_ENTER_D4`, `0x03:0x7a`, `63,096 f` desde `m13`, `23` hitos, `hp=40/48`, `bombs=11`, `rupees=2`, `tradeItem=7`, `goldenLeaves=6`, `0` muertes).
 - `m16.state` (`84,257 B`) — Arpa del Oleaje recogida y regreso a `0x2b` (`85,58`) desde arranque en frío (`M15_D4_CLEAR`, `285,010 f`, `56/56 PV`, `24/24` hitos, `bombs=9`, `rupees=23`, `tradeItem=7`, `goldenLeaves=6`, `0` muertes). Base para Fase 6 (D5).
+- `m17.state` (`84,257 B`) — entrada a Fauces del Bagre (`M16_ENTER_D5`, `0x04:0xa1`, `30,830 f` desde `m16`, `27/27` hitos, `56/56 PV`, `bombs=9`, `rupees=28`, `0` muertes).
+- `tmp-d5-a9.state` (`84,257 B`, temporal) — D5 sala `0x04:0xa9` (`1,867 f`), tras `0x9f` y `0x9e`. Eliminar al cerrar la Fase 6.
+- `tmp-d5-95.state` (`84,257 B`, temporal) — D5 sala `0x04:0x95` (`5,052 f` desde `tmp-d5-a9`, `bombs=9`, `sk=0`), frente a Master Stalfos #1. Eliminar al cerrar la Fase 6.
 
 ## Hoja de ruta
 
@@ -112,7 +132,8 @@ Todas las verificaciones oficiales sobre la misma revisión final alcanzaron `M1
 - **Fase 3B (completa)**: `M10_D2_CLEAR` — `bot/d2-bottle-grotto.js` verificada en `m8`, `m7`, arranque en frío (`81,437 f`, `0` muertes) y Chromium headless.
 - **Fase 4 (completa)**: Fase 4A y 4B verificadas en `m12` (`35,570 f`), `m9` (`111,563 f`), arranque en frío (`188,930 f` / `3163.20 s`, `21/21` hitos, `0` muertes, `48/48` PV) y Chromium headless.
 - **Fase 5 (completa)**: Fase 5A y 5B verificadas en `m15` (`30,461 f`), `m13` (`96,820 f`), arranque en frío (`285,010 f` / `4771.84 s`, `24/24` hitos, `0` muertes, `56/56` PV, `bombs=9`, `rupees=23`) y Chromium headless (`botReady: true`, HTTP `200` en los 8 scripts, `errors: []`).
-- **Fases 6–9**: D5 (Fauces del Bagre) → D6 (Santuario del Rostro) → D7 (Torre del Águila) → D8 (Roca Tortuga) → Huevo del Pez del Viento (`ENDING`).
+- **Fase 6 (en progreso)**: Fase 6A (OW M16 → `m17`) verificada (`30,830 f`, `27/27` hitos, `0` muertes, `56/56` PV). Fase 6B (`bot/d5-catfishs-maw.js`) calibrando `0x95` Master Stalfos #1 (esquiva con `0` muertes durante `25,000 f`; ajuste de `inSwordRange`/flanqueo aplicado y pendiente de probar).
+- **Fases 7–9**: D6 (Santuario del Rostro) → D7 (Torre del Águila) → D8 (Roca Tortuga) → Huevo del Pez del Viento (`ENDING`).
 
 ## Comandos para reanudar verificación
 
@@ -137,5 +158,15 @@ node scripts/test-bot.js 260000 --target=M13_D3_CLEAR --expect-milestones=21
 node scripts/test-bot.js 70000 --from=m15 --target=M15_D4_CLEAR --save-checkpoint=m16
 node scripts/test-bot.js 180000 --from=m13 --target=M15_D4_CLEAR
 node scripts/test-bot.js 340000 --target=M15_D4_CLEAR --expect-milestones=24 --save-checkpoint=m16
+node /tmp/always-browser.cjs
+
+# Fase 6 (D5) — iteración rápida desde tmp-d5-95
+node scripts/test-bot.js 25000 --from=tmp-d5-95 --target=M17_HOOKSHOT --save-checkpoint=tmp-d5-hs
+node scripts/test-bot.js 45000 --from=tmp-d5-hs --target=M17_D5_CLEAR --save-checkpoint=tmp-d5-end
+
+# Cierre completo de Fase 6 (cuando D5 pase, todas sobre la misma revisión final)
+node scripts/test-bot.js 90000 --from=m17 --target=M17_D5_CLEAR --save-checkpoint=m18
+node scripts/test-bot.js 140000 --from=m16 --target=M17_D5_CLEAR
+node scripts/test-bot.js 420000 --target=M17_D5_CLEAR --expect-milestones=29 --save-checkpoint=m18
 node /tmp/always-browser.cjs
 ```

@@ -25,13 +25,21 @@
     ENT_SPEED_X: 0xc240,
     ENT_SPEED_Y: 0xc250,
     ENT_PRIVATE_STATE: 0xc2b0,
+    ENT_MASK: 0xc2c0,
+    ENT_TIMER: 0xc2e0,
     ENT_STATE: 0xc290,
+    ENT_Z: 0xc310,
+    ENT_IMMUNE: 0xc350,
     ENT_HP: 0xc360,
+    ENT_FACING: 0xc380,
     ENT_TYPE: 0xc3a0,
     ENT_VARIANT: 0xc3b0,
+    ENT_COUNTER: 0xc3d0,
+    ENT_INVULN: 0xc420,
 
     CRANE_X: 0xd204,
     CRANE_Y: 0xd205,
+    SLIME_EEL_HITS: 0xd204,
     SHOP_HELD_ITEM: 0xc509,
 
     WARPS_BASE: 0xd401,
@@ -43,6 +51,7 @@
     D2_ROOM_STATUS: 0xd920,
     D3_ROOM_STATUS: 0xd940,
     D4_ROOM_STATUS: 0xd960,
+    D5_ROOM_STATUS: 0xd980,
     INDOOR2_ROOM_STATUS: 0xda00,
 
     SLOT_B: 0xdb00,
@@ -73,8 +82,11 @@
     HAS_INSTRUMENT2: 0xdb66,
     HAS_INSTRUMENT3: 0xdb67,
     HAS_INSTRUMENT4: 0xdb68,
+    HAS_INSTRUMENT5: 0xdb69,
     MARIN_FOLLOWING: 0xdb73,
     MARIN_AT_VILLAGE: 0xdb74,
+    GHOST_FOLLOWING: 0xdb79,
+    GHOST_VISITED_HOUSE: 0xdb7a,
     HAS_DUNGEON_MAP: 0xdbcc,
     HAS_COMPASS: 0xdbcd,
     HAS_STONE_BEAK: 0xdbce,
@@ -84,6 +96,7 @@
 
     LINK_X: 0xff98,
     LINK_Y: 0xff99,
+    LINK_DIVING: 0xff9c,
     LINK_ANIM: 0xff9d,
     LINK_DIR: 0xff9e,
     LINK_BLOCKED: 0xffa1,
@@ -174,12 +187,14 @@
     BOTTLE_GROTTO: 0x01,
     KEY_CAVERN: 0x02,
     ANGLERS_TUNNEL: 0x03,
+    CATFISHS_MAW: 0x04,
     SHOP: 0x0e,
     TRENDY_GAME: 0x0f,
     HOUSE: 0x10,
     RICHARD_CAVE: 0x11,
     KANALET_CASTLE: 0x14,
     MOBLIN_CAVE: 0x15,
+    GHOST_HOUSE: 0x1e,
   };
 
   const DIR_TO_BTN = {
@@ -410,6 +425,26 @@
           entity.role = rb(ADDR.ENT_PRIVATE_STATE + i);
           if (type === 0x4f) entity.variant = rb(ADDR.ENT_VARIANT + i);
         }
+        if (type === 0x24) {
+          entity.facing = rb(ADDR.ENT_FACING + i);
+          entity.unmasked = rb(ADDR.ENT_MASK + i);
+        } else if (type === 0x5d) {
+          entity.role = rb(ADDR.ENT_PRIVATE_STATE + i);
+          entity.facing = rb(ADDR.ENT_FACING + i);
+        } else if (type === 0x5e) {
+          entity.role = rb(ADDR.ENT_PRIVATE_STATE + i);
+          entity.immune = rb(ADDR.ENT_IMMUNE + i);
+          entity.variant = rb(ADDR.ENT_VARIANT + i);
+        } else if (type === 0x5f) {
+          entity.role = rb(ADDR.ENT_PRIVATE_STATE + i);
+          entity.facing = rb(ADDR.ENT_FACING + i);
+          entity.hits = rb(ADDR.ENT_COUNTER + i);
+          entity.timer = rb(ADDR.ENT_TIMER + i);
+          entity.invuln = rb(ADDR.ENT_INVULN + i);
+          entity.z = rb(ADDR.ENT_Z + i);
+          entity.vx = ((rb(ADDR.ENT_SPEED_X + i) << 24) >> 24) / 16;
+          entity.vy = ((rb(ADDR.ENT_SPEED_Y + i) << 24) >> 24) / 16;
+        }
         if (type === ENTITY.HINOX || (type === ENTITY.GENIE && entity.role === 4)) {
           entity.vx = ((rb(ADDR.ENT_SPEED_X + i) << 24) >> 24) / 16;
           entity.vy = ((rb(ADDR.ENT_SPEED_Y + i) << 24) >> 24) / 16;
@@ -456,6 +491,13 @@
         d4Status[r] = rb(ADDR.D4_ROOM_STATUS + r);
       }
     }
+    let d5Status = null;
+    if (isIndoor === 1 && mapId === MAP.CATFISHS_MAW) {
+      d5Status = new Uint8Array(32);
+      for (let r = 0; r < 32; r += 1) {
+        d5Status[r] = rb(ADDR.D5_ROOM_STATUS + r);
+      }
+    }
     let owStatus = null;
     let in2Status = null;
     if ((rb(ADDR.HAS_INSTRUMENT2) & 0x02) !== 0) {
@@ -488,6 +530,7 @@
       file1Health: rb(ADDR.FILE1_HEALTH),
       linkX,
       linkY,
+      linkDiving: rb(ADDR.LINK_DIVING),
       linkZ: rb(ADDR.LINK_Z),
       linkDir: rb(ADDR.LINK_DIR),
       linkAnim: rb(ADDR.LINK_ANIM),
@@ -513,6 +556,8 @@
       hasFlippers: rb(ADDR.HAS_FLIPPERS),
       marinFollowing: rb(ADDR.MARIN_FOLLOWING),
       marinAtVillage: rb(ADDR.MARIN_AT_VILLAGE),
+      ghostFollowing: rb(ADDR.GHOST_FOLLOWING),
+      ghostVisitedHouse: rb(ADDR.GHOST_VISITED_HOUSE),
       goldenLeaves: rb(ADDR.GOLDEN_LEAVES),
       tradeItem: rb(ADDR.TRADE_ITEM),
       rupees,
@@ -521,6 +566,7 @@
       shopHeldItem: rb(ADDR.SHOP_HELD_ITEM),
       craneX: rb(ADDR.CRANE_X),
       craneY: rb(ADDR.CRANE_Y),
+      slimeEelHits: isIndoor === 1 && mapId === MAP.CATFISHS_MAW ? rb(ADDR.SLIME_EEL_HITS) : 0,
       hasDungeonMap: rb(ADDR.HAS_DUNGEON_MAP),
       hasCompass: rb(ADDR.HAS_COMPASS),
       hasStoneBeak: rb(ADDR.HAS_STONE_BEAK),
@@ -531,6 +577,7 @@
       hasInstrument2: rb(ADDR.HAS_INSTRUMENT2),
       hasInstrument3: rb(ADDR.HAS_INSTRUMENT3),
       hasInstrument4: rb(ADDR.HAS_INSTRUMENT4),
+      hasInstrument5: rb(ADDR.HAS_INSTRUMENT5),
       health: rb(ADDR.HEALTH),
       maxHearts: rb(ADDR.MAX_HEARTS),
       roomStatus: rb(ADDR.ROOM_STATUS),
@@ -541,6 +588,7 @@
       d2Status,
       d3Status,
       d4Status,
+      d5Status,
       owStatus,
       in2Status,
       tiles,
@@ -2005,6 +2053,24 @@
 
       this._recordMilestone('M5_TAIL_KEY', 'Llave de la Cola obtenida', gs);
 
+      if ((gs.hasInstrument5 & 0x02) !== 0) {
+        if (gs.isIndoor === 1 && gs.mapId === MAP.CATFISHS_MAW) {
+          if (gs.mapRoom === 0xa1) {
+            this._setStage('M17_D5_CATFISHS_MAW', 'SALIENDO DE D5');
+            return this._handleStallRecovery(gs, this._exitDungeonDoor(gs, 'south', { preferredLane: 4 }));
+          }
+          this._setStage('M17_D5_CATFISHS_MAW', 'MARIMBA · SALIENDO D5');
+          return [];
+        }
+        if (gs.isIndoor === 0) {
+          this._recordMilestone('M17_D5_CLEAR', 'D5 completada (Marimba del Viento)', gs);
+          this._setStage('M17_D5_CLEAR', 'D5 COMPLETADA · MARIMBA');
+          return [];
+        }
+        this._setStage('M17_D5_CATFISHS_MAW', 'MARIMBA · SALIENDO D5');
+        return [];
+      }
+
       if ((gs.hasInstrument4 & 0x02) !== 0) {
         if (gs.isIndoor === 1 && gs.mapId === MAP.ANGLERS_TUNNEL) {
           if (gs.mapRoom === 0x7a) {
@@ -2016,6 +2082,16 @@
         }
         if (gs.isIndoor === 0) {
           this._recordMilestone('M15_D4_CLEAR', 'D4 completada (Arpa del Oleaje)', gs);
+        }
+        if (gs.isIndoor === 1 && gs.mapId === MAP.CATFISHS_MAW) {
+          this._recordMilestone('M16_ENTER_D5', 'Entrada a las Fauces del Bagre (D5)', gs);
+          this._setStage('M17_D5_CATFISHS_MAW', 'MAZMORRA 5 · FAUCES BAGRE');
+          const d5Fn = CHAPTERS.get('D5_CATFISHS_MAW');
+          return d5Fn ? d5Fn(this, gs, activePulse) : [];
+        }
+        if (this.seenMilestones.has('M15_D4_CLEAR')) {
+          const fn = CHAPTERS.get('OW_CATFISHS_MAW');
+          if (fn) return fn(this, gs, activePulse);
           this._setStage('M15_D4_CLEAR', 'D4 COMPLETADA · ARPA');
           return [];
         }
