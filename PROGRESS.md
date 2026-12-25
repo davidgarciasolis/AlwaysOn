@@ -37,11 +37,27 @@ Hito final del arranque en frío: `M10_D2_CLEAR` en `f=81437`, `0x00:0x24`, `hp=
 
 **Smoke test en Chromium headless (CDP)** sobre `http://127.0.0.1:8765/?scene=gbc&speed=max`: `gbc-bot.js`, `bot/d1-tail-cave.js`, `bot/ow-bowwow.js` y `bot/d2-bottle-grotto.js` con HTTP `200`, `window.AlwaysOnBot` disponible (`createBot` listo), `0` errores de consola y `0` errores de página.
 
-## Fase 4 · Avance local
+## Fase 4 · Caverna de las Llaves (en progreso)
 
-- El borrador devolvió a BowWow desde `m9` en 6,068 fotogramas, con 0 muertes. El resultado se guardó en `m9-bowwow`.
-- Desde `m9-bowwow` ganó el muñeco Yoshi en 5,998 fotogramas, con 0 muertes y 40/40 de vida. El resultado se guardó en `m9-yoshi`.
-- El borrador intercambió el muñeco por el lazo y el lazo por comida para perro. La última prueba hacia Sale murió en `0xe2`. El borrador y su runner están en `roms/.checkpoints/d3-draft/`, fuera del código que carga la aplicación.
+### Fase 4A · Mundo exterior M11–M12 (`bot/ow-key-cavern.js`) — VERIFICADA (`0` muertes)
+
+- **`m9 → M12_ENTER_D3`**: `node scripts/test-bot.js 120000 --from=m9 --target=M12_ENTER_D3`
+  - Resultado: **exit `0`**, **`78,016` fotogramas (`1306.20 s`)**, **`0` muertes**, **20/20 hitos**, `hp=16`, `bombs=9`, `goldenLeaves=6`, `tradeItem=5`.
+  - Hitos nuevos verificados: `M11_BOWWOW_RETURNED` (`f=4274`), `M11_YOSHI_DOLL` (`f=15011`), `M11_BANANAS` (`f=22614`), `M11_SHOVEL_BOMBS` (`f=45638`), `M11_GOLDEN_LEAVES` (`f=62590`), `M11_SLIME_KEY` (`f=73234`), `M12_ENTER_D3` (`f=78016`, `0x02:0x52`).
+- **`m10-leaves → M12_ENTER_D3`**: `node scripts/test-bot.js 20000 --from=m10-leaves --target=M12_ENTER_D3`
+  - Resultado: **exit `0`**, **`15,201` fotogramas (`254.51 s`)**, **`0` muertes**, `hp=40`, `bombs=9`, `goldenLeaves=6`, `tradeItem=5` (checkpoint `m12.state` guardado en `14,985 f`, `hp=36`, `bombs=9`, `20` hitos).
+
+### Fase 4B · Mazmorra 3 (`bot/d3-key-cavern.js`) — EN PROGRESO (parcialmente verificada con `0` muertes)
+
+- **Verificado en vivo desde `m12` hasta `0x46` (`d3-46.state`, `8,643 f`, `hp=40`, `bombs=3`, `sk=1`, `0` muertes)**:
+  - `0x52` (lanzar vasija al norte) → `0x51` (Llave #1) → `0x4f` → `0x4e` → `0x4c` → `0x56` (puerta Este) → `0x57` (cintas) → `0x4d` (Llave #2) → `0x4a` → `0x49` → `0x45` (**2× Dodongo Snakes `0x60` derrotadas con `6/6` bombas, `hp=40`, `bombs=3`, `0` muertes**) → `0x46`.
+- **Verificado en vivo desde `d3-46` hasta regreso a `0x4a` con Llave Pesadilla (`bk=1`, `hp=40`, `bombs=2`, `sk=1`, `0` muertes)**:
+  - Puzle de bloques en `0x46` (`(6,4)` izq desde `(7,4)`, `(6,3)` abajo desde `(6,2)`) → **Botas de Pegaso** → `0x45` → `0x49` → `0x4a` (limpiar `0xb` + bombardear pared Este `(9,3)=0x4a`) → `0x4b` salto dash Este → `0x47` salto dash Norte → **Llave Pesadilla (`bk=1`)** → `0x47` salto Sur → `0x4b` salto dash Oeste (`chargeInPlace=28`) → `0x4a`.
+- **Pendiente para cerrar Fase 4 (`M13_D3_CLEAR`)**:
+  - Completar la ruta mínima de **5 Llaves Pequeñas** verificada en ROM: resolver `0x48` (2× Pairodd `0x57`, actualmente bloqueado tras `f=6339` en `hp=28` al esperar en `(59,51)`), tramo `0x43 → 0x42 → 0x41` (Llave #4), y `0x53` (Llave #5 con Botas de Pegaso).
+  - Atravesar el corredor obligatorio de 4 bloques con cerradura (`0x49 → 0x45 → 0x46 → 0x4a → escalera 0xaa`).
+  - Calibrar tramo 2D `0xaa → 0xab`, `0x5c` (cristales `0x88` + `3×0x57`), `0x5b` (cintas), jefe **Slime Eyes (`0x5a`)** y **Campana Marina (`0x59`)** → `M13_D3_CLEAR` (`m13.state`).
+  - Verificar `m9 → M13_D3_CLEAR`, arranque en frío `0 → M13_D3_CLEAR` (**21/21 hitos**, `0` muertes) y smoke test en Chromium headless.
 
 ## Checkpoints locales (ignorados por Git en `roms/.checkpoints/`)
 
@@ -49,31 +65,35 @@ Hito final del arranque en frío: `M10_D2_CLEAR` en `f=81437`, `0x00:0x24`, `hp=
 - `m7.state` (`84,257 B`) — exterior de Cueva de la Cola (`0xd3`) tras el Violonchelo (`M7_D1_CLEAR`, `hp=32/32`).
 - `bw.state` (`84,257 B`) — tras rescatar a BowWow (`M8_BOWWOW`, `0x15:0xe2`, `10,850 f` desde `m7`, `hp=20`).
 - `m8.state` (`84,257 B`) — justo al entrar en Gruta del Cántaro (`M9_ENTER_D2`, `0x01:0x36`, `15,748 f` desde `m7`, `hp=12`).
-
-- `m9.state` — `M10_D2_CLEAR`, exterior de Gruta del Cántaro, 40/40 de vida.
-- `m9-bowwow.state` y `m9-yoshi.state` — pruebas del borrador de D3.
+- `m9.state` (`84,257 B`) — `M10_D2_CLEAR`, exterior de Gruta del Cántaro (`0x24`), `hp=40/40`.
+- `m9-bowwow.state` y `m9-yoshi.state` — pruebas intermedias del borrador antiguo de D3.
+- `m10-bananas.state`, `m10-trendy.state`, `m10-shop.state`, `m10-gear.state`, `m10-kanalet.state`, `m10-leaves.state` — checkpoints intermedios de la Fase 4A (OW M11).
+- `m12.state` (`84,257 B`) — entrada a Caverna de las Llaves (`M12_ENTER_D3`, `0x02:0x52`, `20` hitos, `bombs=9`).
+- `d3-46.state` (`84,257 B`) — D3 sala `0x46` antes de Botas de Pegaso (`hp=40`, `bombs=3`, `sk=1`, `0` muertes).
 
 ## Hoja de ruta
 
 - **Fase 3A (completa)**: `M8_BOWWOW` (cueva de los Moblins + rescate de BowWow) → `M9_ENTER_D2` (Pantano de Goponga + entrada a Gruta del Cántaro).
-- **Fase 3B (completa)**: `M10_D2_CLEAR` — `bot/d2-bottle-grotto.js` (Brazalete de Poder, puzle Pols Voice/Keese/Stalfos, Llave Pesadilla, Hinox, Genie, Cuerno de Caracola) verificada en `m8`, `m7`, arranque en frío (`81,437 f`, `0` muertes) y Chromium headless.
-- **Fase 4**: `M11_SLIME_KEY` → `M12_ENTER_D3` → `M13_D3_CLEAR` (Caverna de las Llaves).
+- **Fase 3B (completa)**: `M10_D2_CLEAR` — `bot/d2-bottle-grotto.js` verificada en `m8`, `m7`, arranque en frío (`81,437 f`, `0` muertes) y Chromium headless.
+- **Fase 4 (en progreso)**: Fase 4A verificada (`m9 → M12_ENTER_D3`, `78,016 f`, `0` muertes, `20/20` hitos); falta cerrar Fase 4B (`M13_D3_CLEAR`, Caverna de las Llaves) + arranque en frío `0 → M13_D3_CLEAR` (`21/21` hitos) + Chromium.
+- **Fases 5–9**: D4 (Túnel del Pescador) → D5 (Fauces del Bagre) → D6 (Santuario del Rostro) → D7 (Torre del Águila) → D8 (Roca Tortuga) → Huevo del Pez del Viento (`ENDING`).
 
 ## Comandos para reanudar verificación
 
 ```bash
-# Verificar Fase 2 desde arranque en frío
+# Verificar Fase 2 y Fase 3B desde arranque en frío
 node scripts/test-bot.js 85000 --target=M7_D1_CLEAR
-
-# Re-generar checkpoint m7 desde m6
-node scripts/test-bot.js 35000 --from=m6 --target=M7_D1_CLEAR --save-checkpoint=m7
-
-# Re-generar checkpoint bw y m8 desde m7 (Fase 3A)
-node scripts/test-bot.js 15000 --from=m7 --target=M8_BOWWOW --save-checkpoint=bw
-node scripts/test-bot.js 25000 --from=m7 --target=M9_ENTER_D2 --save-checkpoint=m8
-
-# Probar Fase 3B desde m8
-node scripts/test-bot.js 28000 --from=m8 --target=M10_D2_CLEAR --expect-milestones=13 --save-checkpoint=m9
-node scripts/test-bot.js 48000 --from=m7 --target=M10_D2_CLEAR --expect-milestones=13
 node scripts/test-bot.js 115000 --target=M10_D2_CLEAR --expect-milestones=13
+
+# Verificar Fase 4A (OW M11–M12, ya pasando con 0 muertes)
+node scripts/test-bot.js 20000 --from=m10-leaves --target=M12_ENTER_D3
+node scripts/test-bot.js 120000 --from=m9 --target=M12_ENTER_D3
+
+# Continuar Fase 4B (D3) desde m12 o d3-46
+node scripts/test-bot.js 55000 --from=m12 --target=M13_D3_CLEAR --dump-rooms --save-checkpoint=m13
+node scripts/test-bot.js 35000 --from=d3-46 --target=M13_D3_CLEAR --dump-rooms
+
+# Cierre completo de Fase 4 (cuando D3 pase)
+node scripts/test-bot.js 160000 --from=m9 --target=M13_D3_CLEAR
+node scripts/test-bot.js 260000 --target=M13_D3_CLEAR --expect-milestones=21
 ```
