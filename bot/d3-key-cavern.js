@@ -155,7 +155,7 @@
       const tx = Math.floor(best.x / 16);
       const ty = Math.floor((best.y - 8) / 16);
       const move = bestDist <= reach - 3 ? [] :
-        bot._navigateToTile(gs, tx, ty, { avoidEntities: false, noSlash: true });
+        bot._navigateToTile(gs, tx, ty, { avoidEntities: bombite ? bestDist > 26 : false, noSlash: true });
       const projectile = gs.entities.find((e) => e.type === 0x58 && Math.hypot(e.x - gs.linkX, e.y - gs.linkY) <= 23);
       if ((projectile || (redBombite && bestDist <= 32)) && gs.linkZ === 0) move.push(featherBtn);
       return [...move, swordBtn];
@@ -804,6 +804,8 @@
       if (pickup) return pickup;
       const explosives = gs.entities.filter((e) => e.status >= 4 &&
         (e.type === 0x02 || (e.type === 0x56 && e.state !== 0)));
+      const passives = gs.entities.filter((e) => e.status >= 4 &&
+        ((e.type === 0x56 && e.state === 0) || e.type === 0x9b));
       if (explosives.length) {
         const sword = bot._itemButton(gs, ITEM.SWORD);
         const threat = explosives.find((e) => {
@@ -821,27 +823,94 @@
           }
         }
 
-        const clearance = (x, y) => Math.min(...explosives.map((e) => Math.hypot(x - e.x, y - e.y)));
-        let escape = null;
-        let bestScore = -Infinity;
-        for (let ty = 1; ty <= 6; ty += 1) {
-          for (let tx = 1; tx <= 8; tx += 1) {
-            const path = bot._findPath(gs, tx, ty, { avoidEntities: false });
-            if (!path) continue;
-            const score = Math.min(75, clearance(tx * 16 + 8, ty * 16 + 16))
-              + clearance(path[0].tx * 16 + 8, path[0].ty * 16 + 16) * 0.6 - path.length * 2;
-            if (score > bestScore) {
-              bestScore = score;
-              escape = { tx, ty };
+        const minDistTo = (list, x, y) => (list.length ? Math.min(...list.map((e) => Math.hypot(x - e.x, y - e.y))) : 999);
+        const startTx = Math.max(1, Math.min(8, Math.floor(gs.linkX / 16)));
+        const startTy = Math.max(1, Math.min(6, Math.floor(Math.max(0, gs.linkY - 8) / 16)));
+        const startIdx = startTy * 10 + startTx;
+        const dist = new Float32Array(80);
+        const prev = new Int8Array(80);
+        const settled = new Uint8Array(80);
+        dist.fill(1e9);
+        prev.fill(-1);
+        dist[startIdx] = 0;
+        const queue = [startIdx];
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        while (queue.length) {
+          let bi = 0;
+          for (let i = 1; i < queue.length; i += 1) {
+            if (dist[queue[i]] < dist[queue[bi]]) bi = i;
+          }
+          const cur = queue.splice(bi, 1)[0];
+          if (settled[cur]) continue;
+          settled[cur] = 1;
+          const cxTile = cur % 10;
+          const cyTile = Math.floor(cur / 10);
+          for (const [ox, oy] of dirs) {
+            const nx = cxTile + ox;
+            const ny = cyTile + oy;
+            if (nx < 1 || nx > 8 || ny < 1 || ny > 6) continue;
+            if (bot._getTilePhysics(gs, gs.tiles[ny * 10 + nx]) !== 0x00) continue;
+            const nIdx = ny * 10 + nx;
+            if (settled[nIdx]) continue;
+            const cx = nx * 16 + 8;
+            const cy = ny * 16 + 16;
+            const minExp = minDistTo(explosives, cx, cy);
+            const minPas = minDistTo(passives, cx, cy);
+            const stepCost = 1 + (minPas < 24 ? 120 : minPas < 32 ? 25 : 0) + (minExp < 26 ? 90 : minExp < 42 ? 20 : 0);
+            const cand = dist[cur] + stepCost;
+            if (cand < dist[nIdx]) {
+              dist[nIdx] = cand;
+              prev[nIdx] = cur;
+              queue.push(nIdx);
             }
           }
         }
-        if (escape) {
-          const move = bot._navigateToTile(gs, escape.tx, escape.ty, { avoidEntities: false, noSlash: true });
-          const feather = bot._itemButton(gs, ITEM.ROCS_FEATHER);
-          if (feather && gs.linkZ === 0 && clearance(gs.linkX, gs.linkY) <= 35) move.push(feather);
-          return move;
+
+        let bestIdx = startIdx;
+        let bestScore = -Infinity;
+        for (let ty = 1; ty <= 6; ty += 1) {
+          for (let tx = 1; tx <= 8; tx += 1) {
+            const idx = ty * 10 + tx;
+            if (!settled[idx] || bot._getTilePhysics(gs, gs.tiles[idx]) !== 0x00) continue;
+            const cx = tx * 16 + 8;
+            const cy = ty * 16 + 16;
+            const minExp = minDistTo(explosives, cx, cy);
+            const minPas = minDistTo(passives, cx, cy);
+            const score = Math.min(96, minExp) * 1.4 + Math.min(48, minPas) * 1.2
+              + (tx >= 2 && tx <= 7 && ty >= 2 && ty <= 5 ? 10 : 0)
+              - dist[idx] * 0.5 - (minPas < 26 ? 200 : 0) - (minExp < 40 ? 100 : 0);
+            if (score > bestScore) {
+              bestScore = score;
+              bestIdx = idx;
+            }
+          }
         }
+        const path = [];
+        let cur = bestIdx;
+        while (cur !== -1 && cur !== startIdx) {
+          path.push(cur);
+          cur = prev[cur];
+        }
+        path.push(startIdx);
+        path.reverse();
+        let targetIdx = bestIdx;
+        for (const idx of path) {
+          const sx = (idx % 10) * 16 + 8;
+          const sy = Math.floor(idx / 10) * 16 + 16;
+          if (Math.hypot(sx - gs.linkX, sy - gs.linkY) > 5) {
+            targetIdx = idx;
+            break;
+          }
+        }
+        const sx = (targetIdx % 10) * 16 + 8;
+        const sy = Math.floor(targetIdx / 10) * 16 + 16;
+        const move = [];
+        bot._steerTowardPixel(gs, sx, sy, move);
+        const feather = bot._itemButton(gs, ITEM.ROCS_FEATHER);
+        const minExpHere = minDistTo(explosives, gs.linkX, gs.linkY);
+        const minPasHere = minDistTo(passives, gs.linkX, gs.linkY);
+        if (feather && gs.linkZ === 0 && (minExpHere <= 34 || minPasHere <= 22)) move.push(feather);
+        return move;
       }
       const dir = d3RewardTaken(gs, 0x41) ? 'south' : 'west';
       const [tx, ty] = dir === 'south' ? [4, 7] : [0, 2];

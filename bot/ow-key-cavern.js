@@ -335,7 +335,10 @@
   function handleRupeesAndShop(bot, gs, activePulse) {
     const hasShovel = bot._hasItem(gs, ITEM.SHOVEL);
     const hasBombs = bot._hasItem(gs, ITEM.BOMBS) && gs.bombCount > 0;
-    const needRupees = (!hasShovel && gs.totalRupees < 210) || (hasShovel && !hasBombs && gs.totalRupees < 10);
+    const heartBudget = gs.health <= 32 ? 10 : 0;
+    const needRupees =
+      (!hasShovel && gs.totalRupees < 210 + heartBudget) ||
+      (hasShovel && !hasBombs && gs.totalRupees < 10 + heartBudget);
     if (bot.seenMilestones.has('M11_SHOVEL_BOMBS') || (hasShovel && hasBombs && !gs.isIndoor && bot.stage === 'M11_KIKI')) {
       return handleKikiAndKanalet(bot, gs, activePulse);
     }
@@ -500,6 +503,19 @@
     return gs.entities.find((e) => e.type === 0x3c) || null;
   }
 
+  function findHealPickup(bot, gs) {
+    if (gs.health > 32) return null;
+    for (const e of gs.entities) {
+      if (e.type !== ENTITY.FAIRY && e.type !== ENTITY.HEART) continue;
+      const tx = Math.max(0, Math.min(9, Math.floor(e.x / 16)));
+      const ty = Math.max(0, Math.min(7, Math.floor(Math.max(0, e.y - 8) / 16)));
+      if (bot._getTilePhysics(gs, gs.tiles[ty * 10 + tx]) !== 0x00) continue;
+      if (!bot._findPath(gs, tx, ty, { avoidEntities: false })) continue;
+      return e;
+    }
+    return null;
+  }
+
   function walkToEntity(bot, gs, ent) {
     const dx = ent.x - gs.linkX;
     const dy = ent.y - gs.linkY;
@@ -544,8 +560,8 @@
       if (gs.mapRoom === 0xd2) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
-        const heart = gs.health <= 32 ? gs.entities.find((e) => e.type === 0x2d) : null;
-        if (heart) return walkToEntity(bot, gs, heart);
+        const heal = findHealPickup(bot, gs);
+        if (heal) return walkToEntity(bot, gs, heal);
         if (!k.d2Done) {
           const combat = bot._combatClearRoom(gs, { targetTypes: KANALET_HOSTILES, attackRange: 24 });
           if (combat) {
@@ -571,8 +587,8 @@
       if (gs.mapRoom === 0xc3) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
-        const heart = gs.health <= 32 ? gs.entities.find((e) => e.type === 0x2d) : null;
-        if (heart) return walkToEntity(bot, gs, heart);
+        const heal = findHealPickup(bot, gs);
+        if (heal) return walkToEntity(bot, gs, heal);
         // Archway (2,3)=0x98 (phys 0x02) leads directly up through (2,2) to upper ledge y=1 -> west to 0xc2 upper!
         if (gs.linkTy <= 1) {
           return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'west', { preferredLane: 1 }));
@@ -582,8 +598,8 @@
       if (gs.mapRoom === 0xc2) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
-        const heart = gs.health <= 32 ? gs.entities.find((e) => e.type === 0x2d) : null;
-        if (heart) return walkToEntity(bot, gs, heart);
+        const heal = findHealPickup(bot, gs);
+        if (heal) return walkToEntity(bot, gs, heal);
         if (gs.linkTy <= 2) {
           // Upper ledge: doorway (6,0)=0xa3 warps to 0x14:0xc5!
           if (Math.abs(gs.linkX - 104) <= 6 && gs.linkY <= 26) {
@@ -595,8 +611,8 @@
       }
       if (gs.mapRoom === 0xc5) {
         if (!k.c5Done) {
-          const heart = gs.health <= 32 ? gs.entities.find((e) => e.type === 0x2d) : null;
-          if (heart) return walkToEntity(bot, gs, heart);
+          const heal = findHealPickup(bot, gs);
+          if (heal) return walkToEntity(bot, gs, heal);
           const knight = gs.entities.find((e) => e.type === 0x14 || (e.type === 0x94 && e.state >= 1));
           if (knight) {
             const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
@@ -656,8 +672,8 @@
         }
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
         if (eq) return eq;
-        const heart = gs.health <= 32 ? gs.entities.find((e) => e.type === 0x2d) : null;
-        if (heart) return walkToEntity(bot, gs, heart);
+        const heal = findHealPickup(bot, gs);
+        if (heal) return walkToEntity(bot, gs, heal);
         const combat = bot._combatClearRoom(gs, { targetTypes: KANALET_HOSTILES, attackRange: 26 });
         if (combat) return bot._handleStallRecovery(gs, combat);
         return bot._handleStallRecovery(gs, bot._exitDungeonDoor(gs, 'south'));
@@ -699,6 +715,10 @@
     if (gs.mapRoom === 0x58 && !k.crowDone) {
       const pickup = findLeafPickup(gs);
       if (pickup) return walkToEntity(bot, gs, pickup);
+      if (gs.carrying === 0) {
+        const heal = findHealPickup(bot, gs);
+        if (heal) return walkToEntity(bot, gs, heal);
+      }
       const guard = bot._findEntity(gs, 0x14);
       if (guard && gs.carrying === 0) {
         const eq = equipPair(bot, gs, ITEM.SWORD, ITEM.ROCS_FEATHER);
@@ -784,6 +804,8 @@
           return bot._handleStallRecovery(gs, bot._navigateToTile(gs, bestTile.tx, bestTile.ty, { avoidEntities: false, noSlash: true }));
         }
       }
+      const heal = findHealPickup(bot, gs);
+      if (heal) return walkToEntity(bot, gs, heal);
       const bomber = bot._findEntity(gs, 0x93);
       if (bomber) {
         k.sawBomber = true;

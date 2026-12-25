@@ -37,7 +37,7 @@ Hito final del arranque en frío: `M10_D2_CLEAR` en `f=81437`, `0x00:0x24`, `hp=
 
 **Smoke test en Chromium headless (CDP)** sobre `http://127.0.0.1:8765/?scene=gbc&speed=max`: `gbc-bot.js`, `bot/d1-tail-cave.js`, `bot/ow-bowwow.js` y `bot/d2-bottle-grotto.js` con HTTP `200`, `window.AlwaysOnBot` disponible (`createBot` listo), `0` errores de consola y `0` errores de página.
 
-## Fase 4 · Caverna de las Llaves (en progreso)
+## Fase 4 · Caverna de las Llaves (completa)
 
 ### Fase 4A · Mundo exterior M11–M12 (`bot/ow-key-cavern.js`) — VERIFICADA (`0` muertes)
 
@@ -47,24 +47,19 @@ Hito final del arranque en frío: `M10_D2_CLEAR` en `f=81437`, `0x00:0x24`, `hp=
 - **`m10-leaves → M12_ENTER_D3`**: `node scripts/test-bot.js 20000 --from=m10-leaves --target=M12_ENTER_D3`
   - Resultado: **exit `0`**, **`15,201` fotogramas (`254.51 s`)**, **`0` muertes**, `hp=40`, `bombs=9`, `goldenLeaves=6`, `tradeItem=5` (checkpoint `m12.state` guardado en `14,985 f`, `hp=36`, `bombs=9`, `20` hitos).
 
-### Fase 4B · Caverna de las Llaves
+### Fase 4B · Caverna de las Llaves (verificada en arranque en frío)
 
-`scripts/test-bot.js` verificó `M13_D3_CLEAR` en el exterior `0xb5`, con **21/21 hitos, 0 muertes, 48 PV y una bomba restante**.
+Todas las verificaciones oficiales alcanzaron `M13_D3_CLEAR` en el exterior `0xb5`, con **21/21 hitos**, **0 muertes**, **48/48 PV** y **1 bomba** restante.
 
-| Origen | Fotogramas |
-| --- | ---: |
-| `m9`, salida de D2 | 109.381 |
-| `m12`, entrada de D3 | 34.334 |
-| `d3-46`, antes de las Botas de Pegaso | 26.908 |
-| `d3-5a`, entrada al jefe | 3.754 |
+| Origen | Fotogramas | Tiempo de juego | Resultado |
+| --- | ---: | ---: | --- |
+| `m12`, entrada de D3 | 35,570 | 595.54 s | `21/21`, `0` muertes, `48/48` PV |
+| `m9`, salida de D2 | 111,563 | 1867.87 s | `21/21`, `0` muertes, `48/48` PV |
+| Arranque en frío (`f=0`) | 188,930 | 3163.20 s (`52m 43.2s`) | `21/21`, `0` muertes, `48/48` PV, `bombs=1`, `rupees=27` |
 
-La ruta recoge la tercera llave con ataques giratorios en `0x48` tras obtener las Botas de Pegaso. Usa una bomba en la pared este de `0x4a` para conseguir la Llave Pesadilla y otra en la pared oeste de `0x42` para llegar a la cuarta llave en `0x41`. La quinta se recoge en `0x53` con las Botas. Link abre los cuatro bloques con cerradura, atraviesa el pasaje 2D y recoge la Campana Marina tras vencer a Slime Eyes.
-
-Desde `m9`, Link entró en D3 con 16 PV. El hada de `0x41` y los corazones de `0x4a` permitieron recuperar vida durante la ruta. Queda por cerrar la verificación en arranque en frío.
-
-- **Chromium headless por CDP** en `http://127.0.0.1:8765/?scene=gbc&speed=max`. `gbc-bot.js` y los cinco módulos del bot respondieron HTTP 200. `window.AlwaysOnBot.createBot` estuvo disponible y CDP registró 0 errores de consola o de página.
-- **Regresiones encontradas al arrancar en frío**. Se ajustaron la puerta y la escalera de D1, la espera para que BowWow despeje el pantano, la evasión contra Hinox y el acceso al cofre de rupias desde `0xa1` al salir de la casa de Madam MeowMeow. Desde `cold-d2-swamp`, el runner verificó `M10_D2_CLEAR` en 25.493 f con 13/13 hitos y 0 muertes.
-- **Pendiente**. La prueba desde `cold-d2-clear` recogió la llave de `0x41` y terminó con una muerte al volver a `0x43` (`f=91.538`). La ejecución posterior desde arranque en frío se registró en `/tmp/always-cold-m13-route-final.log`. Hace falta confirmar su resultado final.
+- **Ajustes finales de cierre**: presupuesto adicional de `10` rupias en la tienda de Mabe cuando `hp <= 32` para comprar los 3 corazones, recolección segura de corazones/hadas (`findHealPickup`) en Kanalet interior y exterior (`0x58`, `0x5a`), y evasión con Dijkstra local respecto a Bombites pasivos y Zols en la sala `0x43` de D3.
+- **Hitos finales del arranque en frío**: `M11_SHOVEL_BOMBS` (`f=127559`, `hp=33`), `M11_GOLDEN_LEAVES` (`f=143456`, `hp=12`), `M11_SLIME_KEY` (`f=153320`, `hp=24`), `M12_ENTER_D3` (`f=158109`, `0x02:0x52`, `hp=40`), `M13_D3_CLEAR` (`f=188930`, `0x00:0xb5`, `hp=48/48`, `bombs=1`, `rupees=27`, `tradeItem=5`, `goldenLeaves=6`).
+- **Smoke test en Chromium headless (CDP)** sobre `http://127.0.0.1:8765/?scene=gbc&speed=max`: `gbc-bot.js`, `bot/d1-tail-cave.js`, `bot/ow-bowwow.js`, `bot/d2-bottle-grotto.js`, `bot/ow-key-cavern.js` y `bot/d3-key-cavern.js` con HTTP `200`, `window.AlwaysOnBot.createBot` listo (`botReady: true`), `0` errores de consola o página.
 
 ## Checkpoints locales (ignorados por Git en `roms/.checkpoints/`)
 
@@ -77,13 +72,13 @@ Desde `m9`, Link entró en D3 con 16 PV. El hada de `0x41` y los corazones de `0
 - `m10-bananas.state`, `m10-trendy.state`, `m10-shop.state`, `m10-gear.state`, `m10-kanalet.state`, `m10-leaves.state` — checkpoints intermedios de la Fase 4A (OW M11).
 - `m12.state` (`84,257 B`) — entrada a Caverna de las Llaves (`M12_ENTER_D3`, `0x02:0x52`, `20` hitos, `bombs=9`).
 - `d3-46.state` (`84,257 B`) — D3 sala `0x46` antes de Botas de Pegaso (`hp=40`, `bombs=3`, `sk=1`, `0` muertes).
-- `m13.state` (`84.257 B`) — Campana Marina recogida y regreso a `0xb5` (`M13_D3_CLEAR`, `48/48 PV`, `21/21` hitos, `0` muertes).
+- `m13.state` (`84,257 B`) — Campana Marina recogida y regreso a `0xb5` desde arranque en frío (`M13_D3_CLEAR`, `188,930 f`, `48/48 PV`, `21/21` hitos, `bombs=1`, `rupees=27`, `0` muertes).
 
 ## Hoja de ruta
 
 - **Fase 3A (completa)**: `M8_BOWWOW` (cueva de los Moblins + rescate de BowWow) → `M9_ENTER_D2` (Pantano de Goponga + entrada a Gruta del Cántaro).
 - **Fase 3B (completa)**: `M10_D2_CLEAR` — `bot/d2-bottle-grotto.js` verificada en `m8`, `m7`, arranque en frío (`81,437 f`, `0` muertes) y Chromium headless.
-- **Fase 4 (en progreso)**: Fase 4A verificada (`m9 → M12_ENTER_D3`, `78,016 f`, `0` muertes, `20/20` hitos); Fase 4B alcanza `M13_D3_CLEAR` desde `m12`, `d3-46` y `d3-5a`. El recorrido desde `m9` llegó también a `M13_D3_CLEAR` en 109.381 f. Queda la prueba en arranque en frío.
+- **Fase 4 (completa)**: Fase 4A y 4B verificadas en `m12` (`35,570 f`), `m9` (`111,563 f`), arranque en frío (`188,930 f` / `3163.20 s`, `21/21` hitos, `0` muertes, `48/48` PV) y Chromium headless.
 - **Fases 5–9**: D4 (Túnel del Pescador) → D5 (Fauces del Bagre) → D6 (Santuario del Rostro) → D7 (Torre del Águila) → D8 (Roca Tortuga) → Huevo del Pez del Viento (`ENDING`).
 
 ## Comandos para reanudar verificación

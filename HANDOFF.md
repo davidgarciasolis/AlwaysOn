@@ -17,12 +17,9 @@ Este documento permite que otra IA (o sesión nueva) retome el proyecto exactame
 
 ## 2. Estado al pausar
 
-- **Fases 1, 2, 3A y 3B (D1 y D2) completas y verificadas** en arranque en frío (**81,437 f** / **1363.48 s**, **13/13 hitos**, **0 muertes**, **40/40 HP**) y Chromium headless.
-- **Fase 4A (OW M11–M12, `bot/ow-key-cavern.js`) completa y verificada con `0` muertes**:
-  - `m9 → M12_ENTER_D3`: **exit `0`**, **`78,016` f (`1306.20 s`)**, **`0` muertes**, **20/20 hitos**, `hp=16`, `bombs=9`, `goldenLeaves=6`, `tradeItem=5`.
-  - `m10-leaves → M12_ENTER_D3`: **exit `0`**, **`15,201` f (`254.51 s`)**, **`0` muertes**, `hp=40`, `bombs=9`.
-- **Fase 4B (D3 Caverna de las Llaves, `bot/d3-key-cavern.js`)**: `M13_D3_CLEAR` verificado desde `m9` (**109.381 f**), `m12` (**34.334 f**), `d3-46` (**26.908 f**) y `d3-5a` (**3.754 f**). Las ejecuciones terminaron en `0xb5` con **21/21 hitos, 0 muertes, 48 PV y una bomba restante**. El checkpoint `m13.state` se guardó al recoger la Campana Marina y volver al exterior.
-- **Checkpoints clave en `roms/.checkpoints/` (ignorados por Git)**: `m6`, `m7`, `bw`, `m8`, `m9`, `m10-bananas`, `m10-trendy`, `m10-shop`, `m10-gear`, `m10-kanalet`, `m10-leaves`, **`m12`** (`0x02:0x52`, `bombs=9`, `20` hitos), **`d3-46`** (`0x02:0x46`, `hp=40`, `bombs=3`, `sk=1`).
+- **Fases 1, 2, 3A, 3B y 4 (D1, D2 y D3) completas y verificadas** en arranque en frío (**188,930 f** / **3163.20 s**, **21/21 hitos**, **0 muertes**, **48/48 PV**, `bombs=1`, `rupees=27`) y Chromium headless (`botReady: true`, HTTP `200` en `gbc-bot.js` y los 5 módulos `bot/*.js`, `0` errores).
+- **Fase 4B (D3 Caverna de las Llaves, `bot/d3-key-cavern.js`)**: `M13_D3_CLEAR` verificado en `m12` (**35,570 f** / **595.54 s**), `m9` (**111,563 f** / **1867.87 s**) y arranque en frío (**188,930 f** / **3163.20 s**). Todas las ejecuciones terminaron en `0x00:0xb5` con **21/21 hitos, 0 muertes, 48/48 PV y 1 bomba restante**. El checkpoint `m13.state` se guardó desde arranque en frío.
+- **Checkpoints clave en `roms/.checkpoints/` (ignorados por Git)**: `m6`, `m7`, `bw`, `m8`, `m9`, `m10-bananas`, `m10-trendy`, `m10-shop`, `m10-gear`, `m10-kanalet`, `m10-leaves`, `m12` (`0x02:0x52`, `bombs=9`, `20` hitos), `d3-46` (`0x02:0x46`, `hp=40`, `bombs=3`, `sk=1`), **`m13`** (`0x00:0xb5`, `48/48 PV`, `bombs=1`, `rupees=27`, `tradeItem=5`, `goldenLeaves=6`, `21` hitos).
 - **Archivos activos de la app (`index.html`)**: `gbc-bot.js`, `bot/d1-tail-cave.js`, `bot/ow-bowwow.js`, `bot/d2-bottle-grotto.js`, `bot/ow-key-cavern.js`, `bot/d3-key-cavern.js`.
 - **ADVERTENCIA**: **NUNCA** copiar `roms/.checkpoints/d3-draft/key-cavern-core.js` sobre `gbc-bot.js` (carece del fix de velocidad de Hinox y de las mejoras de Fase 4).
 - Consulta [PROGRESS.md](PROGRESS.md) para el detalle completo de verificaciones.
@@ -88,11 +85,15 @@ Este documento permite que otra IA (o sesión nueva) retome el proyecto exactame
 
 ## 4. Al retomar
 
-1. Consultar `/tmp/always-cold-m13-route-final.log` si sigue disponible. El comando de cierre es `node scripts/test-bot.js 260000 --target=M13_D3_CLEAR --expect-milestones=21`. Confirmar `SUCCESS` y `deaths: 0` en el resultado final.
-2. Si reaparece la muerte en `0x43`, reproducir desde `cold-d2-clear` y guardar un checkpoint justo al entrar en `0x43` con `--room=2:43`. La última prueba desde `cold-d2-clear` obtuvo la llave de `0x41` con 32 PV y murió al volver por `0x43` (`f=91.538`, `sk=3`, una bomba). Trazar el retorno con `--trace-room=2:43`. La sala vuelve a cerrar la salida sur cuando reaparecen los Bombites.
-3. Continuar con la Fase 5 desde `m13`. La exploración local con entradas de mando llegó a `0x98` por `0xb5 → 0xb6 → 0xb7 → 0xa7 → 0xa8`. En `0xb6` se cruza dos veces agua con la Pluma hacia el este. En `0xb7` se salta la columna de agua `x=2` y se sale al norte por la columna `x=4`. Esta ruta se probó en un script temporal y todavía falta integrar el capítulo modular de D4.
-4. En la ROM local, el túnel de la Aldea Animal enlaza los exteriores `0xaa` y `0xab` a través de `0x11:0xd0` y `0x11:0xd1`. Lanmola aparece en `OW 0xce` como entidad `0x87`. La progresión pasa por acompañar a Marin hasta la morsa, conseguir la Llave del Pescador y abrir la cascada. [Guía de la Aldea Animal](https://en.01nintendo.com/zelda/zelda4/links-awakening-walkthrough-4/) · [Guía del Desierto de Yarna y la cascada](https://en.01nintendo.com/zelda/zelda4/links-awakening-walkthrough-5/).
-5. Continuar con las Fases 6–9 tras verificar D4. El prompt de continuación está en [CONTINUAR.md](CONTINUAR.md).
+1. **Siguiente paso — Fase 5A (Mundo exterior `m13 → M14_ANGLER_KEY → M15_ENTER_D4`)**: implementar `bot/ow-angler-tunnel.js`, registrarlo en `index.html` y despacharlo desde `gbc-bot.js`. Desde `m13` (`0xb5`, `tradeItem=5`):
+   - `0xb5 → 0xb6 → 0xb7 → 0xa7 → 0xa8 → 0x98 → 0x88 → 0x87` (Tarin `0xb4@(5,4)` y Panal `0xb3@(4,2)` → `tradeItem=6`).
+   - `0x87 → 0xaa → 0x11:0xd0 → 0x11:0xd1 → 0xab → 0xdd → 0x10:0xd7` (Oso Chef `0xb5@(5,2)` → Piña `tradeItem=7`).
+   - `0x10:0xd7 → OW 0xf5` (Marin `0xc1@(5,4)` aparece solo con `tradeItem >= 7`, `!0xdb73`, `!0xdb74` y morsa dormida → `0xdb73=1`).
+   - `0xf5 → OW 0xfd` (Morsa `0xc4@(8,3)` → `(owStatus[0xfd] & 0x20) !== 0`).
+   - `0xfd → OW 0xce` (Lanmola `0x87@(3,4)` → Llave del Pescador `0xdb12 === 1`, hito `M14_ANGLER_KEY`).
+   - `0xce → OW 0x2b` (cerradura del Pescador `(owStatus[0x2b] & 0x10) !== 0`) `→ OW 0x1b → ALT 0x2b → 0x03:0x7a` (`M15_ENTER_D4`, checkpoint `m15.state`).
+2. **Fase 5B (`bot/d4-anglers-tunnel.js`)**: obtener Aletas, vencer al Pez Pescador y recoger el Arpa del Oleaje (`M15_D4_CLEAR`).
+3. Continuar con las Fases 6–9 tras verificar D4. El prompt de continuación está en [CONTINUAR.md](CONTINUAR.md).
 
 El runner `scripts/test-bot.js` acepta `--room=2:4a` o `--room=ow:c6` para guardar checkpoints en una sala objetivo, y `--trace-room` usa el mismo formato (`ow:<hex>` o `<mapHex>:<roomHex>`). Una muerte o un número de hitos distinto de `--expect-milestones` hacen fallar la ejecución.
 
